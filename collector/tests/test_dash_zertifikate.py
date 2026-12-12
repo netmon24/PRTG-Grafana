@@ -23,3 +23,12 @@ def test_both_channel_languages_are_queried(module):
         assert name in text
     for name in ("Widerrufen", "Revoked"):
         assert name in text
+
+
+def test_details_table_has_a_single_query_and_no_client_side_join(module):
+    panel = next(
+        p for p in module.dashboard()["panels"] if p["title"] == "Zertifikate im Einzelnen"
+    )
+    assert len(panel["targets"]) == 1
+    assert "join(" in panel["targets"][0]["query"]
+    assert all(t["id"] != "joinByField" for t in panel.get("transformations", []))

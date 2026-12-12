@@ -32,3 +32,17 @@ def test_geraetestatus_dashboard(load_script):
     assert "${stype:regex}" in sensor_q and "${status:regex}" in sensor_q
     assert any(p["type"] == "text" for p in d["panels"])
     assert bd.freshness().splitlines()[0] in text
+
+
+def test_status_column_has_a_fixed_width_and_keeps_its_title(load_script):
+    """Der Kopf „Status (schlechtester Sensor)“ wurde in der schmalen Spalte abgeschnitten; eine Mindestbreite ließ die Tabelle überlaufen."""
+    d = load_script("dash_geraetestatus").dashboard()
+    panel = next(p for p in d["panels"] if p["title"] == "Geräte mit Status")
+    props = {
+        x["id"]: x["value"]
+        for o in panel["fieldConfig"]["overrides"]
+        if o["matcher"]["options"] == "status_code"
+        for x in o["properties"]
+    }
+    assert props["displayName"] == "Status (schlechtester Sensor)"
+    assert props["custom.width"] >= 240

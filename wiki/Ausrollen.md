@@ -6,7 +6,7 @@ Diese Anleitung bringt PRTG-Grafana auf einen Server, auf dem **Docker schon lä
 
 > **Voraussetzung für jeden Betrieb außerhalb eines Testnetzes: TLS.** Im Portal melden Sie sich mit einem Passwort an und tragen API-Keys Ihrer PRTG-Server ein. Über `http` laufen beides unverschlüsselt durchs Netz. Betreiben Sie das Portal deshalb nur dann auf `0.0.0.0`, wenn Sie vorher Abschnitt 7 umgesetzt haben (eigenes Zertifikat, Let's Encrypt oder ein Proxy davor). Reines `http` ist für einen Rechner im Labor oder eine Vorführung gedacht.
 
-**Was geprüft wurde:** Die Anleitung wurde am 13.11.2026 in einem frischen, leeren Docker (Docker 29.9.3 mit Compose 5.7.1, ARM64) durchgespielt: bei der Registry anmelden, das Image laden, mit Docker (Weg A) und mit Portainer 2.45.3 (Weg B) starten, im Portal Kunde und PRTG-Server anlegen, in Grafana Organisation und Dashboards ansehen und prüfen, dass Daten ankommen. Weg B wurde zusätzlich im Browser durchgeklickt (Administrator, Registry, Stack mit Web-Editor und Umgebungsvariablen, Update mit erneutem Laden); Abschnitt 4 und 7 folgen dieser Oberfläche. **Nicht geprüft:** ein Linux-Server mit Intel/AMD-Prozessor und die Einrichtung mit einer echten Domain. Stellen, bei denen eine Angabe nur eine Schätzung ist, sind als „Schätzung“ benannt.
+**Was geprüft wurde:** Die Anleitung wurde am 13.11.2026 in einem frischen, leeren Docker (Docker 29.9.3 mit Compose 5.7.1, ARM64) durchgespielt: bei der Registry anmelden, das Image laden, mit Docker (Weg A) und mit Portainer 2.45.3 (Weg B) starten, im Portal Kunde und PRTG-Server anlegen, in Grafana Organisation und Dashboards ansehen und prüfen, dass Daten ankommen. Weg B wurde zusätzlich im Browser durchgeklickt (Administrator, Registry, Stack mit Web-Editor und Umgebungsvariablen, Update mit erneutem Laden); Abschnitt 4 und 7 folgen dieser Oberfläche. Ein Linux-Server mit Intel/AMD-Prozessor (Debian 13, x86-64, Docker 29.5.3 mit Portainer 2.39.3 und schon laufenden anderen Diensten) wurde am 13.11.2026 ebenfalls ausgerollt und aktualisiert, dort über die Schnittstelle von Portainer statt über die Oberfläche; die Hinweise dazu stehen in den Abschnitten 1, 2, 6 und 9. **Nicht geprüft:** die Einrichtung mit einer echten Domain und die Oberfläche von Portainer 2.39. Stellen, bei denen eine Angabe nur eine Schätzung ist, sind als „Schätzung“ benannt.
 
 ## 1. Voraussetzungen
 
@@ -15,6 +15,7 @@ Diese Anleitung bringt PRTG-Grafana auf einen Server, auf dem **Docker schon lä
 | Server | Linux mit x86-64 oder ARM64 (das Image gibt es für beide) |
 | Docker | Docker Engine 24 oder neuer mit dem Compose-Plugin (`docker compose`, nicht `docker-compose`) (Schätzung für die Mindestversion) |
 | Arbeitsspeicher, Platz | 2 GB RAM, 10 GB Platz für den Anfang; Platzbedarf und Hochrechnung im Betreiber-Handbuch (Abschnitt „Grenzen dieser Version“, Größe und Ausstattung). Der Platz wächst mit der Zahl der Sensoren und der Aufbewahrungszeit |
+| Platz für die Images | mindestens 3 GB frei allein für die drei Images (Collector, InfluxDB, Grafana; Grafana ist mit rund 1,4 GB das größte). Liegt `/var` auf einer eigenen kleinen Partition (Debian-Installer), mindestens 5 GB frei |
 | Netz | Der Server erreicht den PRTG-Core auf Port 1616 und `ghcr.io` auf Port 443 |
 | Uhrzeit | Zeitsynchronisation aktiv (NTP), sonst stimmen Zeitstempel und Zertifikate nicht |
 
@@ -27,6 +28,32 @@ docker compose version
 
 Fehlt Docker, folgen Sie zuerst der offiziellen Installationsanleitung für Ihre Distribution: `https://docs.docker.com/engine/install/`. Danach sorgt `sudo systemctl enable --now docker` dafür, dass Docker nach einem Neustart des Servers wieder läuft. Die Dienste starten dann selbst wieder (`restart: unless-stopped`).
 
+Freien Platz vor dem Start prüfen, sonst bricht das Ziehen der Images ab (Abschnitt 9):
+
+```bash
+df -h /var/lib/docker /var/lib/containerd
+```
+
+### Server mit schon laufenden Diensten
+
+Läuft auf dem Host schon anderes (Grafana, InfluxDB, Portainer), prüfen Sie vorab die belegten Ports. Die Standardwerte von Grafana (3000) und InfluxDB (8086) sind dort häufig belegt:
+
+```bash
+ss -ltn
+docker ps --format '{{.Names}}  {{.Ports}}'
+```
+
+Ohne Zugriff auf die Kommandozeile liefert die Docker-Schnittstelle von Portainer dieselbe Liste (`containers/json`). Wählen Sie für belegte Ports andere Werte in der `.env` bzw. in den Umgebungsvariablen des Stacks. Beispiel aus einem geprüften Server, auf dem 3000, 8086, 8000 und 9443 belegt waren:
+
+| Variable | Standard | Beispiel |
+|---|---|---|
+| `GRAFANA_PORT` | 3000 | 3100 |
+| `INFLUX_PORT` | 8086 | 18086 (mit `INFLUX_BIND=127.0.0.1`) |
+| `PORTAL_PORT` | 8088 | 8088 (frei) |
+| `ACME_HTTP_PORT` | 80 | 80 (frei) |
+
+**Watchtower:** Läuft auf dem Host Watchtower, hängt es von dessen Modus ab, ob unsere Container betroffen sind. Im Modus „nur überwachen“ (`WATCHTOWER_MONITOR_ONLY=true`) startet es nichts neu. Soll es unsere Dienste im Dauerbetrieb nie anfassen, setzen Sie an den Diensten das Label `com.centurylinklabs.watchtower.enable=false`. Beachten Sie, dass die Version über `PRTG_GRAFANA_VERSION` festgeschrieben ist (Abschnitt 6) und ein automatischer Wechsel auf neue Images den Betrieb ohnehin nicht ersetzen soll.
+
 ## 2. Zugang zur Registry einrichten (einmalig)
 
 Die Images liegen unter `ghcr.io/netmon24/prtg-grafana`. **Ist das Paket öffentlich, entfällt dieser Abschnitt** und Sie gehen gleich zu Abschnitt 3. Ist es privat, braucht, wer sie ziehen soll, ein **Zugriffstoken (classic)** von GitHub:
@@ -36,6 +63,8 @@ Die Images liegen unter `ghcr.io/netmon24/prtg-grafana`. **Ist das Paket öffent
 3. Das Konto muss Leserecht auf das Paket haben. Das Paket ist mit dem Repository verknüpft, also genügt Leserecht auf das Repository `netmon24/PRTG-Grafana`.
 
 Der Name des Tokens ist unerheblich. Er steht nie in Dateien, nur im Docker-Login.
+
+**Token nicht in Portainer speichern:** Wer das Token nicht in der Datenbank von Portainer ablegen will, trägt keine Registry ein, sondern zieht die Images einmalig vorab, entweder mit `docker login ghcr.io` auf dem Host und `docker compose pull`, oder über die Docker-Schnittstelle von Portainer mit der Kopfzeile `X-Registry-Auth` (base64url aus Benutzer, Token und `ghcr.io`). Der Preis: **Jedes Update braucht wieder einen Pull mit Token**, bevor der Stack aktualisiert wird.
 
 ## 3. Weg A: Docker auf der Kommandozeile
 
@@ -149,6 +178,10 @@ docker compose ps
 
 **Portainer:** Stack öffnen, Tab **Editor**, im aufklappbaren Abschnitt **Environment variables** `PRTG_GRAFANA_VERSION` auf die neue Version setzen, **Update the stack**. Im Dialog „Are you sure?“ **Re-pull image and redeploy** einschalten und **Update** wählen. Portainer erstellt die Container neu, die Volumes bleiben.
 
+**Neue Dashboards brauchen ein neues Tag.** Die mitgelieferten Dashboards stecken im Image. Kommen mit einer Version neue Dashboards hinzu, sehen Sie sie erst, wenn `PRTG_GRAFANA_VERSION` auf diese Version zeigt. Beim Wechsel genügt es, Portal und Collector neu zu erstellen, InfluxDB und Grafana laufen weiter. Das Portal richtet die mitgelieferten Dashboards danach selbst nach; bei einem geprüften Update geschah das beim Anlegen des nächsten Cores im Portal, ein eigener Aufruf war nicht nötig.
+
+**Ordner der Dashboards:** Ändert eine Version die Ordner (zum Beispiel `Core Health` und `Sensor Dashboard` statt eines früheren Ordners), verschiebt das Portal die mitgelieferten Dashboards. Der alte Ordner bleibt leer zurück und kann in Grafana von Hand gelöscht werden. Eigene Kopien in `Eigene` bleiben unberührt.
+
 Welche Versionen es gibt, steht im `CHANGELOG.md` und unter **Packages** der Organisation auf GitHub. Der Tag `latest` zeigt immer auf die neueste Version. Für den Betrieb schreiben Sie die Nummer fest, damit ein Neustart nie unbemerkt eine neue Version zieht.
 
 **Zurück auf die vorige Version:** `PRTG_GRAFANA_VERSION` auf die alte Nummer setzen und wie oben neu starten. Die Daten bleiben in den Volumes. Hat die neue Version das Datenformat geändert, steht das im CHANGELOG, dann stellen Sie zusätzlich die Sicherung vor dem Update zurück.
@@ -210,6 +243,7 @@ Das Beispiel zeigt `portal-data`; für die anderen Volumes ersetzen Sie Namen un
 | Meldung oder Beobachtung | Ursache und Abhilfe |
 |---|---|
 | `denied` oder `unauthorized` beim Ziehen | Anmeldung fehlt oder ist abgelaufen, das Token hat nicht `read:packages`, die SSO-Freigabe fehlt oder das Konto hat kein Leserecht auf das Repository |
+| `no space left on device` beim Ziehen eines Images | Der Datenträger ist zu klein oder voll, meist die Partition unter `/var/lib/containerd` oder `/var/lib/docker`. Platz schaffen oder Docker verlegen (siehe unten, „Datenträger zu klein“) |
 | `manifest unknown` | Die Version aus `PRTG_GRAFANA_VERSION` gibt es nicht. Nummer ohne `v` prüfen |
 | `no matching manifest for linux/…` | Die Architektur fehlt. Das Image gibt es für x86-64 und ARM64, andere (etwa 32-Bit-ARM) laufen nicht |
 | `PORTAL_SECRET_KEY fehlt in der .env` | Pflichtwert nicht gesetzt (Weg A: `.env` im selben Verzeichnis wie die Compose-Datei, Weg B: Umgebungsvariable im Stack) |
@@ -219,5 +253,16 @@ Das Beispiel zeigt `portal-data`; für die anderen Volumes ersetzen Sie Namen un
 | Ein Core meldet 503, „Die PRTG-Lizenz ist inaktiv“ | Die Lizenz des PRTG-Cores ist inaktiv oder abgelaufen; PRTG sperrt dann die ganze API v2. Im Core die Lizenz aktivieren (Betreiber-Handbuch, Fehlersuche) |
 | Ein Dienst startet immer wieder neu | `docker compose logs <Dienst>` bzw. in Portainer **Logs** des Containers lesen |
 | Dashboards bleiben leer | Portal, Übersicht: Ampel und letzte Fehlermeldung des Cores. Danach Handbuch, „Fehlersuche“ |
+
+### Datenträger zu klein (Docker auf eigener kleiner Partition)
+
+Häufigste Ursache auf Debian: `/var` ist eine eigene Partition von wenigen GB (Standard des Installers) und für die Images zu klein. Vergrößern Sie die virtuelle Platte im Hypervisor, entsteht nur unpartitionierter Platz hinter der letzten Partition. Eine bewährte Lösung ohne Neustart des Servers, mit wenigen Minuten Unterbrechung (die Container starten von selbst wieder). **Sichern Sie vorher** (Abschnitt 8) und führen Sie die Schritte nur mit Administratorrechten und mit Bedacht aus:
+
+1. Neue Partition im freien Bereich anlegen. Beispiel für eine MBR-Platte `/dev/sda` mit erweiterter Partition: `echo ',,L' | sudo sfdisk --append --no-reread /dev/sda`, danach `sudo partx --add /dev/sda`. Ohne `--no-reread` verweigert `sfdisk` bei eingehängter Platte. Fehlermeldungen von `partx` zu schon bekannten Partitionen sind harmlos.
+2. Dateisystem anlegen (`mkfs.ext4 -L dockerdata <Partition>`), unter `/srv/docker` einhängen und in `/etc/fstab` über die UUID eintragen.
+3. Docker und containerd stoppen, die Ordner `/var/lib/docker` und `/var/lib/containerd` mit `cp -a` nach `/srv/docker/docker` und `/srv/docker/containerd` kopieren, die alten Ordner in `*.old` umbenennen.
+4. In `/etc/fstab` zwei Bindmounts eintragen (`/srv/docker/docker` auf `/var/lib/docker`, `/srv/docker/containerd` auf `/var/lib/containerd`), Dienste starten, mit `docker ps` prüfen und erst dann die `*.old`-Ordner löschen.
+
+**Messfalle:** `du` auf `/var/lib/docker` zählt bei laufendem Docker die eingehängten Overlay-Dateisysteme der Container mit (im Beispiel 1,6 GB statt 32 MB bei gestopptem Docker). Vergleichen Sie Quelle und Kopie deshalb nur bei gestopptem Docker.
 
 Mehr im Betreiber-Handbuch (`docs/betreiber-handbuch.md`).

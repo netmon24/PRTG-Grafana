@@ -894,6 +894,18 @@
           {
             "matcher": {
               "id": "byName",
+              "options": "status_code"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 260
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
               "options": "device"
             },
             "properties": [

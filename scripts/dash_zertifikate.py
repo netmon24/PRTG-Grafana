@@ -79,29 +79,40 @@ def _details() -> str:
   |> filter(fn: (r) => exists r.tage)"""
 
 
-def _status() -> str:
-    """Status der Zertifikatssensoren (nur die Sensoren mit Restlaufzeit-Kanal)."""
+def _ids() -> str:
+    """Schlüssel (Core/Sensor) aller Zertifikatssensoren mit Restlaufzeit-Kanal."""
     return f"""ids = {_days().replace(chr(10) + "  |> group()", "")}
   |> group()
   |> map(fn: (r) => ({{r with key: r.core + "/" + r.sensor_id}}))
-  |> findColumn(fn: (key) => true, column: "key")
+  |> findColumn(fn: (key) => true, column: "key")"""
 
-from(bucket: v.defaultBucket)
+
+def _status_stream() -> str:
+    return f"""from(bucket: v.defaultBucket)
   |> range(start: {bd.NOW})
   |> filter(fn: (r) => r._measurement == "prtg_sensor_status" and r._field == "status_code")
   |> filter(fn: (r) => contains(value: r.core + "/" + r.sensor_id, set: ids))
   {bd.LAST_SENSOR}"""
 
 
-def _status_table() -> str:
-    return (
-        _status()
-        + """
+def _status() -> str:
+    """Status der Zertifikatssensoren (nur die Sensoren mit Restlaufzeit-Kanal)."""
+    return _ids() + "\n\n" + _status_stream()
+
+
+def _details_with_status() -> str:
+    """Details und Status in einer Abfrage verbunden, damit leere Daten keinen Fehler im Browser auslösen."""
+    return f"""{_ids()}
+
+details = {_details()}
+
+status = {_status_stream()}
   |> group()
-  |> map(fn: (r) => ({r with key: r.core + "/" + r.sensor_id}))
+  |> map(fn: (r) => ({{r with key: r.core + "/" + r.sensor_id}}))
   |> keep(columns: ["key", "_value"])
-  |> rename(columns: {_value: "status"})"""
-    )
+  |> rename(columns: {{_value: "status"}})
+
+join(tables: {{d: details, s: status}}, on: ["key"])"""
 
 
 def _status_problems() -> str:
@@ -199,10 +210,9 @@ def _details_table() -> dict[str, Any]:
     return bd.table(
         8,
         "Zertifikate im Einzelnen",
-        [_details(), _status_table()],
+        [_details_with_status()],
         (0, 14, 24, 10),
         transformations=[
-            {"id": "joinByField", "options": {"byField": "key", "mode": "inner"}},
             {
                 "id": "organize",
                 "options": {

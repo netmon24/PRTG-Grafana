@@ -7,6 +7,7 @@ __pycache__/
 .mypy_cache/
 *.log
 spike-raw*/
+spike-checkmk-raw/
 .superpowers/
 .DS_Store
 

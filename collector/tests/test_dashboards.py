@@ -173,6 +173,44 @@ def test_collector_table_never_pivots_text_together_with_numbers(tmp_path):
     assert any(t["id"] == "joinByField" for t in panel["transformations"])
 
 
+def test_last_error_query_is_tied_to_the_latest_run():
+    """Befund 4: last_error steht nur in Läufen mit Fehler. Ohne Bindung an den letzten Lauf bleibt der
+    Text nach der Heilung stehen. Der Lauf eines Cores ist der letzte Punkt des Feldes errors."""
+    q = build_dashboards.collector_errors()
+    assert "join(" in q and 'on: ["core"]' in q
+    assert 'r._field == "errors"' in q and 'r._field == "last_error"' in q
+    assert "_time == r.run" in q or "r._time == r.run" in q
+
+
+def test_last_error_column_shows_a_dash_when_there_is_no_error(tmp_path):
+    panel = next(
+        p
+        for p in _built(tmp_path)["01-gesamtuebersicht.json"]["panels"]
+        if p["title"] == "Collector-Gesundheit je Core"
+    )
+    props = {
+        x["id"]: x["value"]
+        for o in panel["fieldConfig"]["overrides"]
+        if o["matcher"]["options"] == "last_error"
+        for x in o["properties"]
+    }
+    assert props["noValue"] == "–"
+    assert props["displayName"] == "Letzter Fehler"
+
+
+def test_availability_queries_use_mean_not_reduce():
+    """Ladezeit Dashboard 2: reduce() mit Akkumulator war bei 7 Tagen Minutendaten rund viermal langsamer
+    als filter() und mean() bei gleichem Ergebnis. Die Stundenverdichtung bleibt unberührt."""
+    queries = [
+        build_dashboards.availability_by_device("-7d", hourly=False),
+        build_dashboards.availability_overall("-7d", hourly=False),
+        build_dashboards.worst_availability("-24h"),
+    ]
+    for q in queries:
+        assert "reduce(" not in q and "mean()" in q
+        assert "r._value <= 2" in q  # gewertet sind nur Abrufe mit Status 0 bis 2
+
+
 def test_objects_are_keyed_by_core_not_by_bare_id(tmp_path):
     """PRTG vergibt Ids je Core. Hat ein Kunde mehrere Cores im selben Bucket, würden Gruppierung,
     pivot und Verbindung nur über device_id oder sensor_id Objekte verschiedener Cores vermischen."""

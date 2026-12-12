@@ -2,6 +2,14 @@
 
 Hier steht, was sich in jeder Version geändert hat. Die jeweils neueste Version steht oben.
 
+## 0.3.5 (12.12.2026)
+- Schlägt das Schreiben in die InfluxDB fehl, passt die Meldung jetzt zum Statuscode. Vorher riet sie auch bei HTTP 500 (zum Beispiel Datenträger voll) zu Bucket und Schreib-Token. Die Antwort der InfluxDB steht gekürzt im Containerprotokoll.
+- Das Containerprotokoll nennt bei fehlerhaften Läufen die Ursache (Stufe WARNING). Läufe ohne Fehler schreiben dieselbe Zeile wie bisher.
+- Dashboard 1: Die Spalte „Letzter Fehler“ in „Collector-Gesundheit je Core“ zeigt nur noch den Fehler des jüngsten Laufs. Vorher blieb der Text eines längst behobenen Fehlers stehen. Ohne Fehler steht dort ein Strich.
+- Dashboard 2 und 3: Die Verfügbarkeit wird schneller berechnet, mit denselben Werten wie vorher. Gemessen mit 150 Geräten und 7 Tagen Daten in der Demo: 7 Tage von 8,6 s auf 1,9 s, 24 Stunden von 1,2 s auf 0,3 s. Auf einer Instanz mit mehr Sensoren wurde nicht gemessen.
+- Dashboard 11: „Zertifikate im Einzelnen“ zeigt kein Fehlersymbol mehr, wenn die Auswahl keine Zertifikatssensoren enthält.
+- Dashboard 13: Der Spaltenkopf „Status (schlechtester Sensor)“ wird nicht mehr abgeschnitten.
+
 ## 0.3.4 (17.11.2026)
 - Alle 13 Dashboards beginnen mit einer großen Überschrift und einem Satz, der sagt, wofür das Dashboard da ist. Die Kennzahlen sind größer.
 - Tabellen haben deutsche Spaltenköpfe statt der Feldnamen aus der Abfrage (zum Beispiel „Gerät“, „Meldung“, „Dauer“, „Objekte gelesen“). Die Zeit steht als `17.11.2026 15:38:24`. In „Collector-Gesundheit je Core“ ist die Fehlerzahl ab 1 rot.

@@ -11,7 +11,7 @@ Ihre PRTG-Daten, frei auswertbar: Dieses Paket von netmon24 holt Messwerte und Z
 
 PRTG wird dabei **nur gelesen**. Es wird nichts in PRTG angelegt, geändert oder pausiert.
 
-Aktuelle Version: 0.3.4. Läuft mit Docker, die fertigen Images gibt es kostenlos in der GitHub-Registry.
+Aktuelle Version: 0.3.5. Läuft mit Docker, die fertigen Images gibt es kostenlos in der GitHub-Registry.
 
 ## Was Sie bekommen
 
@@ -81,6 +81,7 @@ Zwei Dinge sollten Sie wissen:
 ## Wenn etwas nicht läuft
 
 - Das Betreiber-Handbuch erklärt Fehlersuche, Sicherung und Verschlüsselung: [docs/betreiber-handbuch.md](docs/betreiber-handbuch.md).
+- Wie die Daten von PRTG in die Datenbank kommen, zeigt [docs/datenfluss.md](docs/datenfluss.md).
 - **Ein PRTG-Server liefert keine Daten und meldet Fehler 503?** Prüfen Sie zuerst die **Lizenz des PRTG-Servers**. Ist sie abgelaufen oder inaktiv, sperrt PRTG die ganze Schnittstelle, auch mit gültigem API-Key. Das Portal zeigt dann „Die PRTG-Lizenz ist inaktiv“. Nach dem Erneuern der Lizenz holt der Abruf von selbst wieder Daten.
 - Zum Ausprobieren ohne PRTG liegt ein Demo-Server bei: `cd collector && uv run python ../scripts/demo_stub.py`. Im Portal tragen Sie dann `http://host.docker.internal:<Port>` ein und stellen das Zertifikat auf „nicht prüfen“.
 - Die Tests starten Sie mit `cd collector && uv run pytest`.

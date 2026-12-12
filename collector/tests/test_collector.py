@@ -1,5 +1,7 @@
+import asyncio
 from datetime import UTC, datetime
 
+from prtg_collector import collector as col
 from prtg_collector.collector import run_all
 from prtg_collector.config import AppConfig, CoreConfig, CustomerConfig, Filters
 from prtg_collector.dns import DnsCache
@@ -243,3 +245,124 @@ async def test_hanging_dns_lookup_is_cut_off_per_host(monkeypatch):  # F06
     started = time.monotonic()
     names = await col._resolve_dns(inv, DnsCache(reverse=lambda ip: time.sleep(1.0)))
     assert names == {1: ""} and time.monotonic() - started < 0.8
+
+
+# --- Fehlermeldungen bei Schreibfehlern (Plan 2026-11-25) ---
+
+
+class FakeApiError(Exception):
+    def __init__(self, status, body=None):
+        super().__init__(f"HTTP {status}")
+        self.status, self.body = status, body
+
+
+async def _write_fail(status, body=None):
+    class FailWriter(FakeWriter):
+        def write(self, customer, points):
+            raise FakeApiError(status, body)
+
+    clients = {"core-a": FakeClient(inv=_inv()), "core-b": FakeClient(inv=_inv())}
+    results = await run_all(
+        _cfg(), ENV, lambda core, token: clients[core.id], FailWriter(), _dns(), NOW
+    )
+    return results[("musterfirma", "core-a")].last_error
+
+
+async def test_write_500_points_to_the_database_not_the_token():
+    msg = await _write_fail(500)
+    assert "HTTP 500" in msg and "Datenträger" in msg and "von selbst" in msg
+    assert "Schreib-Token" not in msg
+
+
+async def test_write_401_and_404_keep_token_and_bucket_advice():
+    for status in (401, 403):
+        msg = await _write_fail(status)
+        assert f"HTTP {status}" in msg and "Schreib-Token" in msg
+    msg = await _write_fail(404)
+    assert "Bucket" in msg and "Datenträger" not in msg
+
+
+async def test_write_400_and_unknown_status_get_a_neutral_message():
+    for status in (400, 413, 422):
+        msg = await _write_fail(status)
+        assert "nimmt die Daten nicht an" in msg and "Protokoll der InfluxDB" in msg
+    for status in (302, 418):
+        msg = await _write_fail(status)
+        assert f"HTTP {status}" in msg
+        assert "Schreib-Token" not in msg and "Datenträger" not in msg
+    assert "Datenträger" in await _write_fail(429)
+
+
+async def test_write_error_without_status_is_unreachable():
+    for status in (None, 0):
+        msg = await _write_fail(status)
+        assert "nicht erreichbar" in msg and "Schreib-Token" not in msg
+
+
+async def test_write_error_body_is_logged_short_and_not_in_last_error(caplog):
+    caplog.set_level("ERROR", logger="prtg_collector")
+    body = b'{"message":"no space left\non device"}' + b"x" * 500
+    msg = await _write_fail(500, body)
+    assert "no space left" not in msg
+    lines = [r.getMessage() for r in caplog.records if "Antwort von InfluxDB" in r.getMessage()]
+    assert lines and "no space left on device" in lines[0]
+    excerpt = lines[0].split("Antwort von InfluxDB: ", 1)[1]
+    assert len(excerpt) <= 200 and "\n" not in lines[0]
+    for odd in (None, b"\xff\xfe", ""):
+        assert "HTTP 500" in await _write_fail(500, odd)
+
+
+# --- Ursache fehlerhafter Läufe im Protokoll (Plan 2026-11-25) ---
+
+
+async def _serve_once(clients, writer=None, env=ENV):
+    stop = asyncio.Event()
+    asyncio.get_running_loop().call_later(0.3, stop.set)
+    await col.serve(
+        _cfg(), env, lambda core, token: clients[core.id], writer or FakeWriter(), _dns(), stop
+    )
+
+
+async def test_failed_run_logs_the_cause_as_warning(caplog):
+    caplog.set_level("INFO", logger="prtg_collector")
+    clients = {
+        "core-a": FakeClient(error=PrtgError("core-a", 401, "API-Key abgelehnt (401).")),
+        "core-b": FakeClient(inv=_inv()),
+    }
+    await _serve_once(clients)
+    warn = [r for r in caplog.records if r.levelname == "WARNING"]
+    assert any(
+        "core-a" in r.getMessage()
+        and "1 Fehler" in r.getMessage()
+        and "API-Key abgelehnt" in r.getMessage()
+        for r in warn
+    )
+
+
+async def test_clean_run_still_logs_plain_info_line(caplog):
+    caplog.set_level("INFO", logger="prtg_collector")
+    await _serve_once({"core-a": FakeClient(inv=_inv()), "core-b": FakeClient(inv=_inv())})
+    lines = [r for r in caplog.records if r.getMessage().startswith("musterfirma/core-a:")]
+    assert len(lines) == 1 and lines[0].levelname == "INFO"
+    assert lines[0].getMessage().endswith("Punkte, 0 Fehler")
+    assert not [r for r in caplog.records if r.levelname == "WARNING"]
+
+
+async def test_failed_run_log_never_contains_key_or_token(caplog):
+    caplog.set_level("DEBUG", logger="prtg_collector")
+
+    class FailWriter(FakeWriter):
+        def write(self, customer, points):
+            raise FakeApiError(500, b"x")
+
+    env = {"KA": "geheimer-key-a", "KB": "geheimer-key-b"}
+    await _serve_once(
+        {"core-a": FakeClient(inv=_inv()), "core-b": FakeClient(inv=_inv())}, FailWriter(), env
+    )
+    assert "geheimer-key" not in caplog.text and "1 Fehler" in caplog.text
+
+
+def test_log_run_survives_missing_last_error(caplog):
+    caplog.set_level("INFO", logger="prtg_collector")
+    col.log_run("k", "c", col.RunResult(points_written=0, errors=1, last_error=None))
+    assert any(r.levelname == "WARNING" and "1 Fehler" in r.getMessage() for r in caplog.records)

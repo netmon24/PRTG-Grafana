@@ -90,6 +90,10 @@ def dashboard() -> dict[str, Any]:
 
     device_overrides = [
         bd.status_cell("status_code", "Status (schlechtester Sensor)"),
+        {  # der lange Spaltenkopf wurde sonst abgeschnitten
+            "matcher": {"id": "byName", "options": "status_code"},
+            "properties": [{"id": "custom.width", "value": 260}],
+        },
         bd.device_link("device"),
         *[
             {

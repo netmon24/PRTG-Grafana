@@ -150,6 +150,57 @@ async def _channel_points(
     return channel_points(customer, core.id, inv, kept, names, now, stats)
 
 
+def log_run(customer: str, core_id: str, res: RunResult) -> None:
+    """Eine Protokollzeile je Lauf. Fehlerhafte Läufe erscheinen als WARNING mit der Ursache."""
+    line = "%s/%s: %d Punkte, %d Fehler"
+    if res.errors <= 0:
+        log.info(line, customer, core_id, res.points_written, res.errors)
+    elif res.last_error:
+        log.warning(
+            line + ": %s", customer, core_id, res.points_written, res.errors, res.last_error
+        )
+    else:
+        log.warning(line, customer, core_id, res.points_written, res.errors)
+
+
+def write_error_message(status: int | None, error_class: str) -> str:
+    """Meldung zu einem gescheiterten Schreibaufruf: der Rat folgt dem Statuscode von InfluxDB."""
+    if not status:
+        return (
+            f"InfluxDB nicht erreichbar ({error_class}). "
+            "Dieser Abruf geht verloren, der nächste läuft von selbst weiter."
+        )
+    if status in (401, 403):
+        return (
+            f"Schreiben in InfluxDB abgelehnt (HTTP {status}). "
+            "Schreib-Token prüfen, Einrichtung ausführen."
+        )
+    if status == 404:
+        return (
+            "Schreiben in InfluxDB abgelehnt (HTTP 404). "
+            "Bucket des Kunden prüfen, Einrichtung ausführen."
+        )
+    if status in (400, 413, 422):
+        return f"InfluxDB nimmt die Daten nicht an (HTTP {status}). Protokoll der InfluxDB prüfen."
+    if status == 429 or 500 <= status <= 599:
+        return (
+            f"InfluxDB meldet einen Fehler (HTTP {status}). "
+            "Freien Platz auf dem Datenträger und das Protokoll der InfluxDB prüfen. "
+            "Dieser Abruf geht verloren, der nächste läuft von selbst weiter."
+        )
+    return f"InfluxDB antwortet unerwartet (HTTP {status}). Protokoll der InfluxDB prüfen."
+
+
+def _body_excerpt(err: BaseException, limit: int = 200) -> str:
+    """Antwort von InfluxDB für das Protokoll: einzeilig und gekürzt, nicht dekodierbare Bytes ersetzt."""
+    body = getattr(err, "body", None)
+    if isinstance(body, bytes):
+        body = body.decode("utf-8", "replace")
+    if not isinstance(body, str):
+        return ""
+    return " ".join(body.split())[:limit]
+
+
 async def run_core(
     customer: str,
     core: CoreConfig,
@@ -218,16 +269,11 @@ async def run_core(
     except Exception as err:  # noqa: BLE001
         result.errors += 1
         status = getattr(err, "status", None)
-        if status:
-            result.last_error = (
-                f"Schreiben in InfluxDB abgelehnt (HTTP {status}). "
-                "Bucket und Schreib-Token prüfen, Einrichtung ausführen."
-            )
-        else:
-            result.last_error = (
-                f"InfluxDB nicht erreichbar ({type(err).__name__}). "
-                "Dieser Abruf geht verloren, der nächste läuft von selbst weiter."
-            )
+        status = status if isinstance(status, int) else None
+        result.last_error = write_error_message(status, type(err).__name__)
+        excerpt = _body_excerpt(err) if status else ""
+        if excerpt:
+            log.error("%s/%s: Antwort von InfluxDB: %s", customer, core.id, excerpt)
         result.points_written = 0
         log.error("%s/%s: %s", customer, core.id, result.last_error)
     return result
@@ -270,9 +316,7 @@ async def serve(
             client = _make_client(client_factory, core, core.api_key(env))
             try:
                 res = await run_core(customer, core, client, writer, dns, datetime.now(UTC))
-                log.info(
-                    "%s/%s: %d Punkte, %d Fehler", customer, core.id, res.points_written, res.errors
-                )
+                log_run(customer, core.id, res)
             finally:
                 await client.aclose()
             try:
@@ -302,9 +346,7 @@ async def serve_dynamic(
             client = _make_client(client_factory, core, token)
             try:
                 res = await run_core(customer, core, client, writer, dns, datetime.now(UTC))
-                log.info(
-                    "%s/%s: %d Punkte, %d Fehler", customer, core.id, res.points_written, res.errors
-                )
+                log_run(customer, core.id, res)
             finally:
                 await client.aclose()
             await asyncio.sleep(core.interval_s * interval_scale)

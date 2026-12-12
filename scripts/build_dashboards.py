@@ -162,18 +162,38 @@ def collector_table() -> str:
 
 
 def collector_errors() -> str:
-    """Letzte Fehlermeldung je Core; Grafana verbindet sie mit der Zahlentabelle über den Core."""
-    return """from(bucket: v.defaultBucket)
+    """Letzte Fehlermeldung je Core, aber nur aus dem letzten Lauf. `last_error` wird nur bei Fehlern
+    geschrieben, `errors` bei jedem Lauf; beide stehen im selben Punkt. Ein älterer Text bliebe sonst
+    nach der Heilung stehen. Grafana verbindet das Ergebnis mit der Zahlentabelle über den Core."""
+    return """runs = from(bucket: v.defaultBucket)
+  |> range(start: -1d)
+  |> filter(fn: (r) => r._measurement == "collector_run" and r._field == "errors")
+  |> filter(fn: (r) => r.core =~ /^${core:regex}$/)
+  |> last()
+  |> group()
+  |> keep(columns: ["core", "_time"])
+  |> rename(columns: {_time: "run"})
+
+errs = from(bucket: v.defaultBucket)
   |> range(start: -1d)
   |> filter(fn: (r) => r._measurement == "collector_run" and r._field == "last_error")
   |> filter(fn: (r) => r.core =~ /^${core:regex}$/)
   |> last()
   |> group()
+  |> keep(columns: ["core", "_time", "_value"])
+
+join(tables: {e: errs, r: runs}, on: ["core"])
+  |> filter(fn: (r) => r._time == r.run)
   |> keep(columns: ["core", "_value"])
   |> rename(columns: {_value: "last_error"})"""
 
 
 _FLAGS = """  |> map(fn: (r) => ({r with down: if r._value == 2 then 1.0 else 0.0, counted: if r._value <= 2 then 1.0 else 0.0}))"""
+
+
+# Dashboard 2: Verfügbarkeit = Mittelwert über die gewerteten Abrufe (1.0 = kein Ausfall, 0.0 = Ausfall)
+_UP_FLAG = """  |> filter(fn: (r) => r._value <= 2)
+  |> map(fn: (r) => ({r with _value: if r._value == 2 then 0.0 else 1.0}))"""
 
 
 def availability_by_device(period: str, hourly: bool, label: str = "") -> str:
@@ -195,11 +215,10 @@ def availability_by_device(period: str, hourly: bool, label: str = "") -> str:
   |> range(start: {period})
   |> filter(fn: (r) => r._measurement == "prtg_device" and r._field == "status_code")
   {filters(device=True)}
-{_FLAGS}
+{_UP_FLAG}
   |> group(columns: ["core", "device_id"])
-  |> reduce(identity: {{down: 0.0, counted: 0.0}}, fn: (r, accumulator) => ({{down: accumulator.down + r.down, counted: accumulator.counted + r.counted}}))
-  |> filter(fn: (r) => r.counted > 0.0)
-  |> map(fn: (r) => ({{key: r.core + "/" + r.device_id, "{name}": 100.0 * (1.0 - r.down / r.counted)}}))"""
+  |> mean()
+  |> map(fn: (r) => ({{key: r.core + "/" + r.device_id, "{name}": 100.0 * r._value}}))"""
 
 
 def problem_devices() -> str:
@@ -224,11 +243,10 @@ def worst_availability(period: str) -> str:
   |> range(start: {period})
   |> filter(fn: (r) => r._measurement == "prtg_device" and r._field == "status_code")
   {filters(device=True)}
-{_FLAGS}
+{_UP_FLAG}
   |> group(columns: ["core", "device_id", "device"])
-  |> reduce(identity: {{down: 0.0, counted: 0.0}}, fn: (r, accumulator) => ({{down: accumulator.down + r.down, counted: accumulator.counted + r.counted}}))
-  |> filter(fn: (r) => r.counted > 0.0)
-  |> map(fn: (r) => ({{label: r.device + " (" + r.core + ")", _value: 100.0 * (1.0 - r.down / r.counted)}}))
+  |> mean()
+  |> map(fn: (r) => ({{label: r.device + " (" + r.core + ")", _value: 100.0 * r._value}}))
   |> group()
   |> sort(columns: ["_value"])
   |> limit(n: 10)"""
@@ -250,11 +268,10 @@ def availability_overall(period: str, hourly: bool) -> str:
   |> range(start: {period})
   |> filter(fn: (r) => r._measurement == "prtg_device" and r._field == "status_code")
   {filters()}
-{_FLAGS}
+{_UP_FLAG}
   |> group()
-  |> reduce(identity: {{down: 0.0, counted: 0.0}}, fn: (r, accumulator) => ({{down: accumulator.down + r.down, counted: accumulator.counted + r.counted}}))
-  |> filter(fn: (r) => r.counted > 0.0)
-  |> map(fn: (r) => ({{_value: 100.0 * (1.0 - r.down / r.counted)}}))"""
+  |> mean()
+  |> map(fn: (r) => ({{_value: 100.0 * r._value}}))"""
 
 
 def device_master() -> str:
@@ -993,6 +1010,12 @@ def overview() -> dict[str, Any]:
             "Collector-Gesundheit je Core",
             [collector_table(), collector_errors()],
             (0, 22, 24, 6),
+            overrides=[
+                {
+                    "matcher": {"id": "byName", "options": "last_error"},
+                    "properties": [{"id": "noValue", "value": "–"}],
+                }
+            ],
             transformations=[
                 {"id": "joinByField", "options": {"byField": "core", "mode": "outer"}},
                 {

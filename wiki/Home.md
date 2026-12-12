@@ -8,6 +8,7 @@ Ein Verwaltungsportal im Browser richtet Kunden und PRTG-Server ein. Dateien bea
 - [[Ausrollen]]: Schritt für Schritt auf einen Server bringen (Docker oder Portainer), aktualisieren, sichern
 - [[Betreiber-Handbuch]]: Der laufende Betrieb: Kunden, Zertifikate, Fehlersuche, Grenzen
 - [[Tag-Anleitung]]: Eigene Ansichten über PRTG-Tags bauen
+- [[Datenfluss]]: Was der Collector tut: von PRTG bis InfluxDB
 
 ## Auf einen Blick
 - Fertige Images: `ghcr.io/netmon24/prtg-grafana:<Version>` (für Intel/AMD und ARM)

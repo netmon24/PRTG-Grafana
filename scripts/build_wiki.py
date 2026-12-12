@@ -13,6 +13,7 @@ COPIES = {
     "Ausrollen.md": "ausrollen.md",
     "Betreiber-Handbuch.md": "betreiber-handbuch.md",
     "Tag-Anleitung.md": "tag-anleitung.md",
+    "Datenfluss.md": "datenfluss.md",
 }
 NOTE = (
     "> Diese Seite ist eine Kopie von `docs/{doc}` im Repository. "
@@ -35,6 +36,7 @@ SUMMARIES = {
     "Ausrollen.md": "Schritt für Schritt auf einen Server bringen (Docker oder Portainer), aktualisieren, sichern",
     "Betreiber-Handbuch.md": "Der laufende Betrieb: Kunden, Zertifikate, Fehlersuche, Grenzen",
     "Tag-Anleitung.md": "Eigene Ansichten über PRTG-Tags bauen",
+    "Datenfluss.md": "Was der Collector tut: von PRTG bis InfluxDB",
 }
 
 

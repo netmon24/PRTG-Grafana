@@ -159,6 +159,12 @@ def _query(flux: str) -> list[dict]:
     return rows
 
 
+def _records(rows: list[str]) -> list[dict[str, str]]:
+    """CSV-Zeilen als Dicts nach Spaltennamen. InfluxDB legt die Spaltenreihenfolge nach map() nicht fest."""
+    header = rows[0].split(",")
+    return [dict(zip(header, r.split(","), strict=False)) for r in rows[1:] if r.strip(",")]
+
+
 def test_availability_flux_matches_known_series(seeded):
     customer, _ = seeded
     flux = build_dashboards.render_flux(
@@ -166,11 +172,121 @@ def test_availability_flux_matches_known_series(seeded):
         bucket_name(customer),
         core="core-a",
     )
-    rows = _query(flux)
-    values = [r.strip(",").split(",")[-1] for r in rows]
-    numeric = [v for v in values if v.replace(".", "", 1).isdigit() and "." in v]
-    assert len(numeric) == 1, rows  # Gerät B (nur pausiert) erscheint nicht
-    assert abs(float(numeric[0]) - 77.78) < 0.1
+    records = _records(_query(flux))
+    assert len(records) == 1, records  # Gerät B (nur pausiert) erscheint nicht
+    assert records[0]["key"] == "core-a/1"
+    assert abs(float(records[0]["-24h"]) - 77.78) < 0.1
+
+
+def test_overall_and_worst_availability_match_the_known_series(seeded):
+    """Gerät A: 2 Ausfälle bei 9 gewerteten Abrufen (77,8 %). Gerät B ist nur pausiert und fehlt."""
+    customer, _ = seeded
+    bucket = bucket_name(customer)
+
+    def values(query):
+        flux = build_dashboards.render_flux(query, bucket, device="A")
+        return _records(_query(flux))
+
+    overall = values(build_dashboards.availability_overall("-24h", hourly=False))
+    assert len(overall) == 1 and abs(float(overall[0]["_value"]) - 77.78) < 0.1, overall
+    worst = values(build_dashboards.worst_availability("-24h"))
+    assert len(worst) == 1 and worst[0]["label"] == "A (core-a)", worst
+    assert abs(float(worst[0]["_value"]) - 77.78) < 0.1
+
+
+def test_last_error_disappears_after_a_clean_run(seeded):
+    """Befund 4: core-a hatte vor zwei Minuten einen Fehler, der letzte Lauf (Fixture) war sauber.
+    core-b hat im letzten Lauf einen Fehler. Nur dessen Text darf erscheinen."""
+    customer, client = seeded
+    now = datetime.now(UTC).replace(second=0, microsecond=0)
+
+    def run(core, minutes_ago, errors, last_error=None):
+        p = (
+            Point("collector_run")
+            .tag("customer", customer)
+            .tag("core", core)
+            .field("duration_ms", 5)
+            .field("objects_read", 2)
+            .field("points_written", 4)
+            .field("errors", errors)
+            .field("schema_version", 1)
+            .time(now - timedelta(minutes=minutes_ago), WritePrecision.S)
+        )
+        return p.field("last_error", last_error) if last_error else p
+
+    client.write_api(write_options=SYNCHRONOUS).write(
+        bucket=bucket_name(customer),
+        record=[run("core-a", 2, 1, "alt"), run("core-b", 1, 1, "neu")],
+    )
+
+    def shown(core):
+        flux = build_dashboards.render_flux(
+            build_dashboards.collector_errors(), bucket_name(customer), core=core
+        )
+        return "\n".join(_query(flux))
+
+    assert "neu" in shown("core-b")
+    assert "alt" not in shown("core-a")
+
+
+def test_certificate_details_join_status_in_one_query(seeded, tmp_path):
+    """Dashboard 11: Ein Zertifikatssensor mit Restlaufzeit und Status ergibt genau eine Zeile."""
+    customer, client = seeded
+    now = datetime.now(UTC).replace(second=0, microsecond=0)
+
+    def point(measurement, **fields):
+        p = (
+            Point(measurement)
+            .tag("customer", customer)
+            .tag("core", "core-a")
+            .tag("group", "G")
+            .tag("probe", "P")
+            .tag("device", "A")
+            .tag("device_id", "1")
+            .tag("host", "h")
+            .tag("dns_name", "nicht auflösbar")
+            .tag("prtg_tags", "|web|")
+            .tag("sensor", "Zert")
+            .tag("sensor_id", "20")
+            .tag("sensor_type", "SSL")
+            .time(now, WritePrecision.S)
+        )
+        for key, value in fields.items():
+            p = p.field(key, value)
+        return p
+
+    records = [
+        point("prtg_sensor_status", status="x", status_code=1, message="m"),
+        *[
+            point("prtg_channel", value=value)
+            .tag("channel", name)
+            .tag("channel_id", str(index))
+            .tag("unit", "")
+            for index, (name, value) in enumerate(
+                (("Tage bis zum Ablauf", 45.0), ("Selbstsigniert", 0.0))
+            )
+        ],
+    ]
+    client.write_api(write_options=SYNCHRONOUS).write(bucket=bucket_name(customer), record=records)
+    dash = (
+        json.loads((tmp_path / "11-zertifikate.json").read_text(encoding="utf-8"))
+        if build_dashboards.build_all(tmp_path)
+        else {}
+    )
+    panel = next(p for p in dash["panels"] if p["title"] == "Zertifikate im Einzelnen")
+    flux = build_dashboards.render_flux(
+        panel["targets"][0]["query"],
+        bucket_name(customer),
+        core="core-a",
+        group="G",
+        device="A",
+        sensor="Zert",
+    )
+    rows = _records(_query(flux))
+    assert len(rows) == 1, rows
+    assert rows[0]["sensor"] == "Zert"
+    assert float(rows[0]["tage"]) == 45.0 and float(rows[0]["selbst"]) == 0.0
+    assert float(rows[0]["status"]) == 1.0
 
 
 def test_every_panel_query_is_valid_flux(seeded, tmp_path):
@@ -178,7 +294,7 @@ def test_every_panel_query_is_valid_flux(seeded, tmp_path):
     for path in build_dashboards.build_all(tmp_path):
         dash = json.loads(path.read_text(encoding="utf-8"))
         for panel in dash["panels"]:
-            for t in panel.get("targets", []):
+            for index, t in enumerate(panel.get("targets", [])):
                 flux = build_dashboards.render_flux(
                     t["query"], bucket_name(customer), core="core-a", group="G", device="A"
                 )
@@ -194,6 +310,10 @@ def test_every_panel_query_is_valid_flux(seeded, tmp_path):
                     "Ereignisse (Statuswechsel)",
                     "Statuswechsel im Zeitraum",
                 }:
+                    # Der Fehlertext (zweites Ziel von „Collector-Gesundheit je Core“) bleibt nach
+                    # einem sauberen Lauf zu Recht leer, siehe test_last_error_disappears_after_a_clean_run.
+                    if panel["title"] == "Collector-Gesundheit je Core" and index > 0:
+                        continue
                     assert len(rows) >= 2, f"{panel['title']}: keine Daten trotz gesetzter Reihen"
 
 
