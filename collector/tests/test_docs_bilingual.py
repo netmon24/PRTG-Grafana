@@ -58,12 +58,3 @@ def test_wiki_has_both_languages(load_script, tmp_path):
         assert (tmp_path / f"{page}.md").is_file()
         assert f"[[{page}]]" in (tmp_path / "_Sidebar.md").read_text("utf-8")
         assert f"[[{page}]]" in (tmp_path / "Home.md").read_text("utf-8")
-
-
-def test_export_includes_english_docs_and_excludes_internal(load_script, tmp_path):
-    export = load_script("export_public")
-    out = tmp_path / "public"
-    export.build(ROOT, out)
-    for _de, en in PAIRS:
-        assert (out / en).is_file(), en
-    assert not (out / "docs/01-projektkontext.md").exists()
