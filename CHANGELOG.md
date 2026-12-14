@@ -2,6 +2,10 @@
 
 Hier steht, was sich in jeder Version geändert hat. Die jeweils neueste Version steht oben.
 
+## 0.3.6 (14.12.2026)
+- Dashboard 1: Die Spalte „Letzter Fehler“ bleibt auch dann sichtbar (mit Strich), wenn kein Core einen Fehler hat. Seit 0.3.5 verschwand sie dann ganz.
+- Dashboard 11: In „Zertifikate im Einzelnen“ steht bei einem Sensor ohne Kanal „Selbstsigniert“ oder „Widerrufen“ jetzt „unbekannt“ statt „Keine Daten im gewählten Zeitraum“.
+
 ## 0.3.5 (12.12.2026)
 - Schlägt das Schreiben in die InfluxDB fehl, passt die Meldung jetzt zum Statuscode. Vorher riet sie auch bei HTTP 500 (zum Beispiel Datenträger voll) zu Bucket und Schreib-Token. Die Antwort der InfluxDB steht gekürzt im Containerprotokoll.
 - Das Containerprotokoll nennt bei fehlerhaften Läufen die Ursache (Stufe WARNING). Läufe ohne Fehler schreiben dieselbe Zeile wie bisher.

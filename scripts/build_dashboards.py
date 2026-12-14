@@ -164,7 +164,8 @@ def collector_table() -> str:
 def collector_errors() -> str:
     """Letzte Fehlermeldung je Core, aber nur aus dem letzten Lauf. `last_error` wird nur bei Fehlern
     geschrieben, `errors` bei jedem Lauf; beide stehen im selben Punkt. Ein älterer Text bliebe sonst
-    nach der Heilung stehen. Grafana verbindet das Ergebnis mit der Zahlentabelle über den Core."""
+    nach der Heilung stehen. Jeder Core bekommt eine Zeile, ohne Fehler mit „–“; sonst fehlte die Spalte
+    ganz, wenn kein Core einen Fehler hat. Grafana verbindet das Ergebnis mit der Zahlentabelle über den Core."""
     return """runs = from(bucket: v.defaultBucket)
   |> range(start: -1d)
   |> filter(fn: (r) => r._measurement == "collector_run" and r._field == "errors")
@@ -182,8 +183,19 @@ errs = from(bucket: v.defaultBucket)
   |> group()
   |> keep(columns: ["core", "_time", "_value"])
 
-join(tables: {e: errs, r: runs}, on: ["core"])
+real = join(tables: {e: errs, r: runs}, on: ["core"])
   |> filter(fn: (r) => r._time == r.run)
+  |> keep(columns: ["core", "_value"])
+  |> map(fn: (r) => ({core: r.core, _value: r._value, rang: 1}))
+
+leer = runs
+  |> map(fn: (r) => ({core: r.core, _value: "–", rang: 0}))
+
+union(tables: [real, leer])
+  |> group(columns: ["core"])
+  |> sort(columns: ["rang"], desc: true)
+  |> first(column: "rang")
+  |> group()
   |> keep(columns: ["core", "_value"])
   |> rename(columns: {_value: "last_error"})"""
 

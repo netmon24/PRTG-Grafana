@@ -76,7 +76,8 @@ def _details() -> str:
   |> keep(columns: ["device", "host", "sensor", "key", "k", "_value"])
   |> group()
   |> pivot(rowKey: ["device", "host", "sensor", "key"], columnKey: ["k"], valueColumn: "_value")
-  |> filter(fn: (r) => exists r.tage)"""
+  |> filter(fn: (r) => exists r.tage)
+  |> map(fn: (r) => ({{r with selbst: if exists r.selbst then r.selbst else -1.0, widerrufen: if exists r.widerrufen then r.widerrufen else -1.0}}))"""
 
 
 def _ids() -> str:

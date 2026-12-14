@@ -229,6 +229,17 @@ def test_last_error_disappears_after_a_clean_run(seeded):
     assert "alt" not in shown("core-a")
 
 
+def test_last_error_has_a_row_per_core_even_when_every_run_is_clean(seeded):
+    """Ohne jeden Fehltext lieferte die Abfrage nichts, und Grafana ließ die Spalte ganz weg."""
+    customer, _ = seeded
+    flux = build_dashboards.render_flux(
+        build_dashboards.collector_errors(), bucket_name(customer), core="core-a"
+    )
+    rows = _records(_query(flux))
+    assert len(rows) == 1, rows
+    assert rows[0]["core"] == "core-a" and rows[0]["last_error"] == "–", rows
+
+
 def test_certificate_details_join_status_in_one_query(seeded, tmp_path):
     """Dashboard 11: Ein Zertifikatssensor mit Restlaufzeit und Status ergibt genau eine Zeile."""
     customer, client = seeded
@@ -287,6 +298,81 @@ def test_certificate_details_join_status_in_one_query(seeded, tmp_path):
     assert rows[0]["sensor"] == "Zert"
     assert float(rows[0]["tage"]) == 45.0 and float(rows[0]["selbst"]) == 0.0
     assert float(rows[0]["status"]) == 1.0
+
+
+def test_certificate_history_and_unknown_channels(seeded, tmp_path):
+    """Dashboard 11: Verlauf liefert Zeilen, und ein fehlender Kanal ergibt -1 (unbekannt)."""
+    customer, client = seeded
+    now = datetime.now(UTC).replace(second=0, microsecond=0)
+
+    def point(when, sensor, sensor_id, measurement, **fields):
+        p = (
+            Point(measurement)
+            .tag("customer", customer)
+            .tag("core", "core-a")
+            .tag("group", "G")
+            .tag("probe", "P")
+            .tag("device", "A")
+            .tag("device_id", "1")
+            .tag("host", "h")
+            .tag("dns_name", "nicht auflösbar")
+            .tag("prtg_tags", "|web|")
+            .tag("sensor", sensor)
+            .tag("sensor_id", sensor_id)
+            .tag("sensor_type", "SSL")
+            .time(when, WritePrecision.S)
+        )
+        for key, value in fields.items():
+            p = p.field(key, value)
+        return p
+
+    records = []
+    for hours in (3, 2, 1, 0):
+        when = now - timedelta(hours=hours)
+        records.append(
+            point(when, "Voll", "20", "prtg_channel", value=45.0 - hours)
+            .tag("channel", "Tage bis zum Ablauf")
+            .tag("channel_id", "0")
+            .tag("unit", "")
+        )
+        records.append(
+            point(when, "Knapp", "21", "prtg_channel", value=10.0 - hours)
+            .tag("channel", "Tage bis zum Ablauf")
+            .tag("channel_id", "0")
+            .tag("unit", "")
+        )
+    for sid, name in (("20", "Voll"), ("21", "Knapp")):
+        records.append(point(now, name, sid, "prtg_sensor_status", status="x", status_code=0))
+    records.append(
+        point(now, "Voll", "20", "prtg_channel", value=0.0)
+        .tag("channel", "Selbstsigniert")
+        .tag("channel_id", "1")
+        .tag("unit", "")
+    )
+    client.write_api(write_options=SYNCHRONOUS).write(bucket=bucket_name(customer), record=records)
+    build_dashboards.build_all(tmp_path)
+    dash = json.loads((tmp_path / "11-zertifikate.json").read_text(encoding="utf-8"))
+
+    def run(title, sensor):
+        panel = next(p for p in dash["panels"] if p["title"] == title)
+        flux = build_dashboards.render_flux(
+            panel["targets"][0]["query"],
+            bucket_name(customer),
+            core="core-a",
+            group="G",
+            device="A",
+            sensor=sensor,
+        )
+        return _records(_query(flux))
+
+    history = run("Restlaufzeit der zehn kürzesten Zertifikate", "Voll")
+    assert {r["reihe"] for r in history} == {"A / Voll"}, history
+    voll = run("Zertifikate im Einzelnen", "Voll")
+    knapp = run("Zertifikate im Einzelnen", "Knapp")
+    assert len(voll) == 1 and float(voll[0]["selbst"]) == 0.0, voll
+    assert len(knapp) == 1, knapp
+    assert float(knapp[0]["selbst"]) == -1.0, knapp
+    assert float(knapp[0]["widerrufen"]) == -1.0, knapp
 
 
 def test_every_panel_query_is_valid_flux(seeded, tmp_path):
