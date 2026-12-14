@@ -1,10 +1,10 @@
 {
   "uid": "prtg-kanalverlauf",
-  "title": "4 Sensor- und Kanalverlauf",
+  "title": "4 Sensor and channel history",
   "tags": [
     "netmon24",
     "prtg",
-    "kanaele"
+    "channels"
   ],
   "timezone": "browser",
   "editable": true,
@@ -51,7 +51,7 @@
       },
       {
         "name": "group",
-        "label": "Gruppe",
+        "label": "Group",
         "type": "query",
         "datasource": {
           "type": "influxdb",
@@ -75,7 +75,7 @@
       },
       {
         "name": "device",
-        "label": "Gerät",
+        "label": "Device",
         "type": "query",
         "datasource": {
           "type": "influxdb",
@@ -147,7 +147,7 @@
       },
       {
         "name": "tag2",
-        "label": "Tag 2 (und)",
+        "label": "Tag 2 (and)",
         "type": "query",
         "datasource": {
           "type": "influxdb",
@@ -171,7 +171,7 @@
       },
       {
         "name": "tag3",
-        "label": "Tag 3 (und)",
+        "label": "Tag 3 (and)",
         "type": "query",
         "datasource": {
           "type": "influxdb",
@@ -195,7 +195,7 @@
       },
       {
         "name": "channel",
-        "label": "Kanal",
+        "label": "Channel",
         "type": "query",
         "datasource": {
           "type": "influxdb",
@@ -225,7 +225,7 @@
   "links": [
     {
       "type": "dashboards",
-      "title": "Weitere Dashboards",
+      "title": "More dashboards",
       "tags": [
         "netmon24"
       ],
@@ -247,14 +247,14 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "<div style=\"text-align:center;font-family:Montserrat,Roboto,sans-serif\"><div style=\"font-size:38px;font-weight:600;line-height:1.2\">Sensor- und Kanalverlauf</div>\n\n<div style=\"font-size:16px;opacity:.8\">Der Verlauf eines Messwerts, mit Vergleich zu gestern und zur Vorwoche.</div></div>"
+        "content": "<div style=\"text-align:center;font-family:Montserrat,Roboto,sans-serif\"><div style=\"font-size:38px;font-weight:600;line-height:1.2\">Sensor and channel history</div>\n\n<div style=\"font-size:16px;opacity:.8\">The history of a measured value, compared with yesterday and the previous week.</div></div>"
       },
       "transparent": true
     },
     {
       "id": 1,
       "type": "stat",
-      "title": "Kanäle mit aktuellem Wert",
+      "title": "Channels with current value",
       "datasource": {
         "type": "influxdb",
         "uid": "prtg-influx"
@@ -316,7 +316,7 @@
     {
       "id": 4,
       "type": "text",
-      "title": "Bedienung",
+      "title": "Usage",
       "gridPos": {
         "x": 6,
         "y": 3,
@@ -325,13 +325,13 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "Wählen Sie oben Gruppe, Gerät, Sensor, Tag und Kanal. Mehrere Tags in einem Feld gelten als „oder“, die Felder Tag, Tag 2 und Tag 3 als „und“. Die Einheit steht in Klammern hinter dem Kanalnamen. Gestrichelte Linien zeigen denselben Zeitraum vor einem Tag und vor einer Woche. Die Werte werden im Takt des Collectors (Standard 60 Sekunden) erfasst. Bei „Alle“ über mehr als 5000 Reihen bricht Grafana ab: dann Gerät oder Sensor eingrenzen."
+        "content": "Choose group, device, sensor, tag and channel at the top. Several tags in one field count as “or”, the fields Tag, Tag 2 and Tag 3 as “and”. The unit is shown in brackets after the channel name. Dashed lines show the same period one day and one week earlier. The values are recorded at the interval of the collector (default 60 seconds). With “All” over more than 5000 series Grafana aborts: then narrow down the device or sensor."
       }
     },
     {
       "id": 5,
       "type": "timeseries",
-      "title": "Kanalwerte im Verlauf",
+      "title": "Channel values over time",
       "datasource": {
         "type": "influxdb",
         "uid": "prtg-influx"
@@ -361,7 +361,7 @@
             "fillOpacity": 12,
             "showPoints": "never"
           },
-          "noValue": "Keine Daten im gewählten Zeitraum",
+          "noValue": "No data in the selected period",
           "displayName": "${__field.labels.reihe}"
         },
         "overrides": []
@@ -379,7 +379,7 @@
     {
       "id": 6,
       "type": "timeseries",
-      "title": "Vergleich mit Vortag und Vorwoche",
+      "title": "Comparison with previous day and previous week",
       "datasource": {
         "type": "influxdb",
         "uid": "prtg-influx"
@@ -405,7 +405,7 @@
             "type": "influxdb",
             "uid": "prtg-influx"
           },
-          "query": "import \"experimental\"\n\nfrom(bucket: v.defaultBucket)\n  |> range(start: experimental.subDuration(d: 1d, from: v.timeRangeStart), stop: experimental.subDuration(d: 1d, from: v.timeRangeStop))\n  |> filter(fn: (r) => r._measurement == \"prtg_channel\" and r._field == \"value\")\n  |> filter(fn: (r) => r.core =~ /^${core:regex}$/)\n  |> filter(fn: (r) => r.prtg_tags =~ /(^|\\|)${tag:regex}(\\||$)/)\n  |> filter(fn: (r) => r.prtg_tags =~ /(^|\\|)${tag2:regex}(\\||$)/)\n  |> filter(fn: (r) => r.prtg_tags =~ /(^|\\|)${tag3:regex}(\\||$)/)\n  |> filter(fn: (r) => r.group =~ /^${group:regex}$/)\n  |> filter(fn: (r) => r.device =~ /^${device:regex}$/)\n  |> filter(fn: (r) => r.sensor =~ /^${sensor:regex}$/)\n  |> filter(fn: (r) => r.channel =~ /^${channel:regex}$/)\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\n  |> timeShift(duration: 1d)\n  |> map(fn: (r) => ({r with reihe: r.device + \" / \" + r.sensor + \" / \" + r.channel + \" (\" + r.unit + \")\" + \" (Vortag)\"}))\n  |> keep(columns: [\"_time\", \"_value\", \"reihe\"])\n  |> group(columns: [\"reihe\"])"
+          "query": "import \"experimental\"\n\nfrom(bucket: v.defaultBucket)\n  |> range(start: experimental.subDuration(d: 1d, from: v.timeRangeStart), stop: experimental.subDuration(d: 1d, from: v.timeRangeStop))\n  |> filter(fn: (r) => r._measurement == \"prtg_channel\" and r._field == \"value\")\n  |> filter(fn: (r) => r.core =~ /^${core:regex}$/)\n  |> filter(fn: (r) => r.prtg_tags =~ /(^|\\|)${tag:regex}(\\||$)/)\n  |> filter(fn: (r) => r.prtg_tags =~ /(^|\\|)${tag2:regex}(\\||$)/)\n  |> filter(fn: (r) => r.prtg_tags =~ /(^|\\|)${tag3:regex}(\\||$)/)\n  |> filter(fn: (r) => r.group =~ /^${group:regex}$/)\n  |> filter(fn: (r) => r.device =~ /^${device:regex}$/)\n  |> filter(fn: (r) => r.sensor =~ /^${sensor:regex}$/)\n  |> filter(fn: (r) => r.channel =~ /^${channel:regex}$/)\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\n  |> timeShift(duration: 1d)\n  |> map(fn: (r) => ({r with reihe: r.device + \" / \" + r.sensor + \" / \" + r.channel + \" (\" + r.unit + \")\" + \" (Previous day)\"}))\n  |> keep(columns: [\"_time\", \"_value\", \"reihe\"])\n  |> group(columns: [\"reihe\"])"
         },
         {
           "refId": "C",
@@ -413,7 +413,7 @@
             "type": "influxdb",
             "uid": "prtg-influx"
           },
-          "query": "import \"experimental\"\n\nfrom(bucket: v.defaultBucket)\n  |> range(start: experimental.subDuration(d: 7d, from: v.timeRangeStart), stop: experimental.subDuration(d: 7d, from: v.timeRangeStop))\n  |> filter(fn: (r) => r._measurement == \"prtg_channel\" and r._field == \"value\")\n  |> filter(fn: (r) => r.core =~ /^${core:regex}$/)\n  |> filter(fn: (r) => r.prtg_tags =~ /(^|\\|)${tag:regex}(\\||$)/)\n  |> filter(fn: (r) => r.prtg_tags =~ /(^|\\|)${tag2:regex}(\\||$)/)\n  |> filter(fn: (r) => r.prtg_tags =~ /(^|\\|)${tag3:regex}(\\||$)/)\n  |> filter(fn: (r) => r.group =~ /^${group:regex}$/)\n  |> filter(fn: (r) => r.device =~ /^${device:regex}$/)\n  |> filter(fn: (r) => r.sensor =~ /^${sensor:regex}$/)\n  |> filter(fn: (r) => r.channel =~ /^${channel:regex}$/)\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\n  |> timeShift(duration: 7d)\n  |> map(fn: (r) => ({r with reihe: r.device + \" / \" + r.sensor + \" / \" + r.channel + \" (\" + r.unit + \")\" + \" (Vorwoche)\"}))\n  |> keep(columns: [\"_time\", \"_value\", \"reihe\"])\n  |> group(columns: [\"reihe\"])"
+          "query": "import \"experimental\"\n\nfrom(bucket: v.defaultBucket)\n  |> range(start: experimental.subDuration(d: 7d, from: v.timeRangeStart), stop: experimental.subDuration(d: 7d, from: v.timeRangeStop))\n  |> filter(fn: (r) => r._measurement == \"prtg_channel\" and r._field == \"value\")\n  |> filter(fn: (r) => r.core =~ /^${core:regex}$/)\n  |> filter(fn: (r) => r.prtg_tags =~ /(^|\\|)${tag:regex}(\\||$)/)\n  |> filter(fn: (r) => r.prtg_tags =~ /(^|\\|)${tag2:regex}(\\||$)/)\n  |> filter(fn: (r) => r.prtg_tags =~ /(^|\\|)${tag3:regex}(\\||$)/)\n  |> filter(fn: (r) => r.group =~ /^${group:regex}$/)\n  |> filter(fn: (r) => r.device =~ /^${device:regex}$/)\n  |> filter(fn: (r) => r.sensor =~ /^${sensor:regex}$/)\n  |> filter(fn: (r) => r.channel =~ /^${channel:regex}$/)\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\n  |> timeShift(duration: 7d)\n  |> map(fn: (r) => ({r with reihe: r.device + \" / \" + r.sensor + \" / \" + r.channel + \" (\" + r.unit + \")\" + \" (Previous week)\"}))\n  |> keep(columns: [\"_time\", \"_value\", \"reihe\"])\n  |> group(columns: [\"reihe\"])"
         }
       ],
       "fieldConfig": {
@@ -426,14 +426,14 @@
             "showPoints": "never",
             "spanNulls": true
           },
-          "noValue": "Keine Daten im gewählten Zeitraum",
+          "noValue": "No data in the selected period",
           "displayName": "${__field.labels.reihe}"
         },
         "overrides": [
           {
             "matcher": {
               "id": "byRegexp",
-              "options": ".*\\(Vortag\\)$"
+              "options": ".*\\(Previous day\\)$"
             },
             "properties": [
               {
@@ -458,7 +458,7 @@
           {
             "matcher": {
               "id": "byRegexp",
-              "options": ".*\\(Vorwoche\\)$"
+              "options": ".*\\(Previous week\\)$"
             },
             "properties": [
               {
@@ -495,7 +495,7 @@
     {
       "id": 7,
       "type": "table",
-      "title": "Aktuelle Werte der gewählten Kanäle",
+      "title": "Current values of the selected channels",
       "datasource": {
         "type": "influxdb",
         "uid": "prtg-influx"
@@ -513,7 +513,7 @@
             "type": "influxdb",
             "uid": "prtg-influx"
           },
-          "query": "data = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"prtg_channel\" and r._field == \"value\")\n  |> filter(fn: (r) => r.core =~ /^${core:regex}$/)\n  |> filter(fn: (r) => r.prtg_tags =~ /(^|\\|)${tag:regex}(\\||$)/)\n  |> filter(fn: (r) => r.prtg_tags =~ /(^|\\|)${tag2:regex}(\\||$)/)\n  |> filter(fn: (r) => r.prtg_tags =~ /(^|\\|)${tag3:regex}(\\||$)/)\n  |> filter(fn: (r) => r.group =~ /^${group:regex}$/)\n  |> filter(fn: (r) => r.device =~ /^${device:regex}$/)\n  |> filter(fn: (r) => r.sensor =~ /^${sensor:regex}$/)\n  |> filter(fn: (r) => r.channel =~ /^${channel:regex}$/)\n  |> keep(columns: [\"_time\", \"_value\", \"device\", \"dns_name\", \"sensor\", \"channel\", \"unit\"])\n  |> group(columns: [\"device\", \"dns_name\", \"sensor\", \"channel\", \"unit\"])\n\nunion(tables: [\n  data |> last() |> drop(columns: [\"_time\", \"_start\", \"_stop\"]) |> map(fn: (r) => ({r with stat: \"Aktuell\"})),\n  data |> min() |> drop(columns: [\"_time\", \"_start\", \"_stop\"]) |> map(fn: (r) => ({r with stat: \"Minimum\"})),\n  data |> max() |> drop(columns: [\"_time\", \"_start\", \"_stop\"]) |> map(fn: (r) => ({r with stat: \"Maximum\"})),\n  data |> mean() |> drop(columns: [\"_time\", \"_start\", \"_stop\"]) |> map(fn: (r) => ({r with stat: \"Mittelwert\"}))\n])\n  |> group()\n  |> pivot(rowKey: [\"device\", \"dns_name\", \"sensor\", \"channel\", \"unit\"], columnKey: [\"stat\"], valueColumn: \"_value\")"
+          "query": "data = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"prtg_channel\" and r._field == \"value\")\n  |> filter(fn: (r) => r.core =~ /^${core:regex}$/)\n  |> filter(fn: (r) => r.prtg_tags =~ /(^|\\|)${tag:regex}(\\||$)/)\n  |> filter(fn: (r) => r.prtg_tags =~ /(^|\\|)${tag2:regex}(\\||$)/)\n  |> filter(fn: (r) => r.prtg_tags =~ /(^|\\|)${tag3:regex}(\\||$)/)\n  |> filter(fn: (r) => r.group =~ /^${group:regex}$/)\n  |> filter(fn: (r) => r.device =~ /^${device:regex}$/)\n  |> filter(fn: (r) => r.sensor =~ /^${sensor:regex}$/)\n  |> filter(fn: (r) => r.channel =~ /^${channel:regex}$/)\n  |> keep(columns: [\"_time\", \"_value\", \"device\", \"dns_name\", \"sensor\", \"channel\", \"unit\"])\n  |> group(columns: [\"device\", \"dns_name\", \"sensor\", \"channel\", \"unit\"])\n\nunion(tables: [\n  data |> last() |> drop(columns: [\"_time\", \"_start\", \"_stop\"]) |> map(fn: (r) => ({r with stat: \"Current\"})),\n  data |> min() |> drop(columns: [\"_time\", \"_start\", \"_stop\"]) |> map(fn: (r) => ({r with stat: \"Minimum\"})),\n  data |> max() |> drop(columns: [\"_time\", \"_start\", \"_stop\"]) |> map(fn: (r) => ({r with stat: \"Maximum\"})),\n  data |> mean() |> drop(columns: [\"_time\", \"_start\", \"_stop\"]) |> map(fn: (r) => ({r with stat: \"Mean\"}))\n])\n  |> group()\n  |> pivot(rowKey: [\"device\", \"dns_name\", \"sensor\", \"channel\", \"unit\"], columnKey: [\"stat\"], valueColumn: \"_value\")"
         }
       ],
       "transformations": [
@@ -521,11 +521,11 @@
           "id": "organize",
           "options": {
             "renameByName": {
-              "device": "Gerät",
-              "dns_name": "DNS-Name",
+              "device": "Device",
+              "dns_name": "DNS name",
               "sensor": "Sensor",
-              "channel": "Kanal",
-              "unit": "Einheit"
+              "channel": "Channel",
+              "unit": "Unit"
             },
             "indexByName": {
               "device": 0,
@@ -533,17 +533,17 @@
               "sensor": 2,
               "channel": 3,
               "unit": 4,
-              "Aktuell": 5,
+              "Current": 5,
               "Minimum": 6,
               "Maximum": 7,
-              "Mittelwert": 8
+              "Mean": 8
             }
           }
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "noValue": "Keine Daten im gewählten Zeitraum",
+          "noValue": "No data in the selected period",
           "custom": {
             "align": "auto"
           }
@@ -552,16 +552,39 @@
           {
             "matcher": {
               "id": "byName",
+              "options": "DNS name"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "^(unresolved|nicht auflösbar)$",
+                      "result": {
+                        "text": "not resolvable",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
               "options": "_time"
             },
             "properties": [
               {
                 "id": "displayName",
-                "value": "Zeit"
+                "value": "Time"
               },
               {
                 "id": "unit",
-                "value": "time: DD.MM.YYYY HH:mm:ss"
+                "value": "time: YYYY-MM-DD HH:mm:ss"
               }
             ]
           },
@@ -585,7 +608,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Gerät"
+                "value": "Device"
               }
             ]
           },
@@ -597,7 +620,22 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "DNS-Name"
+                "value": "DNS name"
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "^(unresolved|nicht auflösbar)$",
+                      "result": {
+                        "text": "not resolvable",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
               }
             ]
           },
@@ -609,7 +647,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Meldung"
+                "value": "Message"
               }
             ]
           },
@@ -633,7 +671,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Sensortyp"
+                "value": "Sensor type"
               }
             ]
           },
@@ -645,7 +683,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Fehler"
+                "value": "Errors"
               },
               {
                 "id": "thresholds",
@@ -679,7 +717,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Dauer"
+                "value": "Duration"
               },
               {
                 "id": "unit",
@@ -695,7 +733,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Objekte gelesen"
+                "value": "Objects read"
               }
             ]
           },
@@ -707,14 +745,14 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Letzter Fehler"
+                "value": "Last error"
               }
             ]
           },
           {
             "matcher": {
               "id": "byRegexp",
-              "options": "Aktuell|Minimum|Maximum|Mittelwert"
+              "options": "Current|Minimum|Maximum|Mean"
             },
             "properties": [
               {
@@ -730,7 +768,7 @@
         "cellHeight": "md",
         "sortBy": [
           {
-            "displayName": "Gerät",
+            "displayName": "Device",
             "desc": false
           }
         ]
@@ -739,7 +777,7 @@
     {
       "id": 8,
       "type": "text",
-      "title": "Hinweis zur Anzeige",
+      "title": "Note on the display",
       "gridPos": {
         "x": 4,
         "y": 33,
@@ -748,13 +786,13 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "**Datenstand:** Alter des letzten Abrufs der PRTG-Daten, gelb nach 3, rot nach 10 Abrufintervallen. Die Ansicht aktualisiert sich alle 5 Minuten. Zeigt ein Feld einen Fehler oder bleibt es leer, ist die Datenbank gerade nicht erreichbar oder der Collector liefert nichts; die Felder füllen sich nach der Wiederkehr von selbst.\n\n**Auswahl:** Die Felder Core, Gruppe, Gerät, Sensor, Tag und Kanal wirken zusammen als „und“. Mehrere Werte innerhalb eines Feldes gelten als „oder“. „All“ filtert nicht. Die Felder Tag, Tag 2 und Tag 3 gelten ebenfalls als „und“: ein Objekt muss zu jedem Feld mit Auswahl passen (Tag `web`, Tag 2 `db`: nur Objekte mit beiden Tags)."
+        "content": "**Data as of:** age of the last poll of the PRTG data, yellow after 3, red after 10 polling intervals. The view refreshes every 5 minutes. If a field shows an error or stays empty, the database is currently unreachable or the collector delivers nothing; the fields fill again on their own once it recovers.\n\n**Selection:** The fields Core, Group, Device, Sensor, Tag and Channel work together as “and”. Several values within one field count as “or”. “All” does not filter. The fields Tag, Tag 2 and Tag 3 also count as “and”: an object must match every field that has a selection (Tag `web`, Tag 2 `db`: only objects with both tags)."
       }
     },
     {
       "id": 9,
       "type": "stat",
-      "title": "Datenstand (Alter des letzten Abrufs)",
+      "title": "Data as of (age of the last poll)",
       "datasource": {
         "type": "influxdb",
         "uid": "prtg-influx"
@@ -778,7 +816,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "dtdurations",
-          "noValue": "kein Abruf",
+          "noValue": "no poll",
           "color": {
             "mode": "thresholds"
           },

@@ -1,3 +1,4 @@
+import html
 import os
 import re
 from dataclasses import dataclass
@@ -408,7 +409,7 @@ def _mode(client, kind, mode):
 
 def test_certificates_page_offers_a_mode_for_each_service(env):
     client = _login(env[0])
-    page = client.get("/certificates").text
+    page = html.unescape(client.get("/certificates").text)  # Jinja maskiert den Apostroph
     for kind in ("grafana", "influxdb", "portal"):
         assert f'action="/certificates/{kind}/mode"' in page
     assert "ungesichert" in page and "Let's Encrypt" in page
@@ -831,3 +832,58 @@ def test_failed_data_deletion_keeps_the_entry_so_it_can_be_retried(tmp_path):
     assert store.get_core("core-hq")
     r = client.post("/customers/musterfirma/delete", data={"csrf": token, "confirm": "musterfirma"})
     assert r.status_code == 502 and store.customer_name("musterfirma")
+
+
+def test_login_page_follows_accept_language(env):
+    client = env[0]
+    de = client.get("/login")
+    assert 'lang="de"' in de.text
+    en = client.get("/login", headers={"Accept-Language": "en-US,en;q=0.9"})
+    assert 'lang="en"' in en.text and "Sign in" in en.text
+    assert "Anmelden" not in en.text
+
+
+def test_navigation_is_english_after_login_with_english_browser(env):
+    client = _login(env[0])
+    page = client.get("/settings", headers={"Accept-Language": "en"})
+    assert "Overview" in page.text and "Übersicht" not in page.text
+
+
+def test_admin_choice_beats_browser(env):
+    client, store, _ = env
+    _login(client)
+    store.set_admin_language("admin", "de")
+    page = client.get("/settings", headers={"Accept-Language": "en"})
+    assert 'lang="de"' in page.text and "Übersicht" in page.text
+
+
+def test_language_setting_is_saved_and_requires_csrf(env):
+    client, store, _ = env
+    _login(client)
+    bad = client.post("/settings/language", data={"language": "en", "csrf": "falsch"})
+    assert bad.status_code == 403
+    ok = client.post(
+        "/settings/language", data={"language": "en", "csrf": _csrf(client, "/settings")}
+    )
+    assert ok.status_code == 303
+    assert store.admin_language("admin") == "en"
+    assert 'lang="en"' in client.get("/settings").text
+
+
+def test_empty_language_choice_means_browser(env):
+    client, store, _ = env
+    _login(client)
+    store.set_admin_language("admin", "en")
+    client.post("/settings/language", data={"language": "", "csrf": _csrf(client, "/settings")})
+    assert store.admin_language("admin") is None
+    assert 'lang="de"' in client.get("/settings").text
+
+
+def test_unknown_language_choice_is_rejected(env):
+    client, store, _ = env
+    _login(client)
+    r = client.post(
+        "/settings/language", data={"language": "fr", "csrf": _csrf(client, "/settings")}
+    )
+    assert r.status_code == 400
+    assert store.admin_language("admin") is None

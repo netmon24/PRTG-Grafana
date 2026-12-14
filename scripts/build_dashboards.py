@@ -2,6 +2,7 @@
 """Erzeugt die Grafana-Dashboards (JSON) aus Python, damit Abfragen und Gestaltung an einer Stelle stehen.
 
 Aufruf: python3 scripts/build_dashboards.py [Ausgabeordner, Standard grafana/dashboards]
+Geschrieben werden die Unterordner de/ und en/ (eine Sprache je Kunde, siehe setup_tenants).
 Gestaltung: Statusfarben nur zusammen mit Text, höchstens 12 Panels je Dashboard, feste Reihenfolge der Variablen.
 """
 
@@ -13,6 +14,10 @@ import sys
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # auch bei python3 -I (kein Skriptordner im Pfad)
+
+from i18n_dashboards import LANGUAGES, set_language, translate_dashboard  # noqa: E402
 
 DS = {"type": "influxdb", "uid": "prtg-influx"}
 GREEN, YELLOW, RED, BLUE, GREY, PETROL = (
@@ -161,6 +166,31 @@ def collector_table() -> str:
   |> sort(columns: ["core"])"""
 
 
+# Fehlercode des Collectors (collector.E_*) und der Text dazu. Der Katalog übersetzt jeden Text;
+# ohne Code, oder mit einem Code, den dieses Dashboard nicht kennt, steht der Rohtext (deutsch) da.
+ERROR_TEXTS = {
+    "prtg_auth": "API-Key abgelehnt oder ohne Leserechte. Key und Benutzerrechte im PRTG-Core prüfen.",
+    "prtg_license": "PRTG-Lizenz inaktiv, PRTG sperrt die API. Lizenz im PRTG-Core aktivieren oder erneuern.",
+    "prtg_tls": "Zertifikat des PRTG-Core nicht vertrauenswürdig oder geändert. Im Portal den Verbindungstest ausführen.",
+    "prtg_server": "PRTG meldet einen Serverfehler. PRTG-Core und API-Port (üblich 1616) prüfen.",
+    "prtg_error": "PRTG nicht erreichbar oder Antwort unbrauchbar. Adresse, Port und Netzverbindung prüfen.",
+    "channels_unreadable": "Kanalwerte nicht lesbar, die Statusdaten sind vorhanden.",
+    "no_objects": "PRTG lieferte keine Geräte und Sensoren. Lizenz und Rechte prüfen.",
+    "points_dropped": "Datenpunkte ohne bekanntes Gerät verworfen.",
+    "objects_skipped": "Objekte mit unbrauchbaren Angaben übersprungen.",
+    "timeout": "Abruf abgebrochen, der Core antwortet zu langsam.",
+    "write_failed": "Schreiben in InfluxDB fehlgeschlagen. InfluxDB, Zugriffsschlüssel und Bucket des Kunden prüfen.",
+    "unexpected": "Unerwarteter Fehler beim Abruf. Protokoll des Collectors prüfen.",
+}
+
+
+def _error_text_flux() -> str:
+    chain = "".join(
+        f'if r.error_code == "{code}" then "{text}" else ' for code, text in ERROR_TEXTS.items()
+    )
+    return chain + "r.last_error"
+
+
 def collector_errors() -> str:
     """Letzte Fehlermeldung je Core, aber nur aus dem letzten Lauf. `last_error` wird nur bei Fehlern
     geschrieben, `errors` bei jedem Lauf; beide stehen im selben Punkt. Ein älterer Text bliebe sonst
@@ -177,16 +207,15 @@ def collector_errors() -> str:
 
 errs = from(bucket: v.defaultBucket)
   |> range(start: -1d)
-  |> filter(fn: (r) => r._measurement == "collector_run" and r._field == "last_error")
+  |> filter(fn: (r) => r._measurement == "collector_run" and (r._field == "last_error" or r._field == "error_code"))
   |> filter(fn: (r) => r.core =~ /^${core:regex}$/)
   |> last()
   |> group()
-  |> keep(columns: ["core", "_time", "_value"])
+  |> pivot(rowKey: ["core", "_time"], columnKey: ["_field"], valueColumn: "_value")
 
 real = join(tables: {e: errs, r: runs}, on: ["core"])
   |> filter(fn: (r) => r._time == r.run)
-  |> keep(columns: ["core", "_value"])
-  |> map(fn: (r) => ({core: r.core, _value: r._value, rang: 1}))
+  |> map(fn: (r) => ({core: r.core, _value: ERROR_TEXT, rang: 1}))
 
 leer = runs
   |> map(fn: (r) => ({core: r.core, _value: "–", rang: 0}))
@@ -197,7 +226,7 @@ union(tables: [real, leer])
   |> first(column: "rang")
   |> group()
   |> keep(columns: ["core", "_value"])
-  |> rename(columns: {_value: "last_error"})"""
+  |> rename(columns: {_value: "last_error"})""".replace("ERROR_TEXT", _error_text_flux())
 
 
 _FLAGS = """  |> map(fn: (r) => ({r with down: if r._value == 2 then 1.0 else 0.0, counted: if r._value <= 2 then 1.0 else 0.0}))"""
@@ -503,6 +532,22 @@ def status_mapping() -> list[dict[str, Any]]:
     return [{"type": "value", "options": options}]
 
 
+def dns_mapping() -> dict[str, Any]:
+    """Der Collector schreibt „unresolved“; ältere Daten tragen noch „nicht auflösbar“. Beides zeigt dasselbe."""
+    return {
+        "id": "mappings",
+        "value": [
+            {
+                "type": "regex",
+                "options": {
+                    "pattern": "^(unresolved|nicht auflösbar)$",
+                    "result": {"text": "nicht auflösbar", "index": 0},
+                },
+            }
+        ],
+    }
+
+
 # Rohe Feldnamen der Abfragen und ihre deutschen Spaltenköpfe, für alle Tabellen gleich
 COLUMN_NAMES = {
     "_time": "Zeit",
@@ -524,6 +569,7 @@ def column_overrides() -> list[dict[str, Any]]:
     extra: dict[str, list[dict[str, Any]]] = {
         "_time": [{"id": "unit", "value": "time: DD.MM.YYYY HH:mm:ss"}],
         "duration_ms": [{"id": "unit", "value": "ms"}],
+        "dns_name": [dns_mapping()],
         "errors": [
             {
                 "id": "thresholds",
@@ -607,6 +653,10 @@ def table(
                 ],
             }
         )
+    for step in transformations or []:  # umbenannte DNS-Spalte (organize): Zuordnung unter neuem Namen
+        renamed = step.get("options", {}).get("renameByName", {}).get("dns_name")
+        if renamed:
+            ov.append({"matcher": {"id": "byName", "options": renamed}, "properties": [dns_mapping()]})
     return {
         "id": pid,
         "type": "table",
@@ -1479,7 +1529,9 @@ def _extra_dashboards() -> dict[str, dict[str, Any]]:
     return found
 
 
-def build_all(out_dir: Path) -> list[Path]:
+def build_all(out_dir: Path, lang: str = "de") -> list[Path]:
+    """Schreibt alle Dashboards einer Sprache unmittelbar in out_dir."""
+    set_language(lang)
     out_dir.mkdir(parents=True, exist_ok=True)
     files = {
         "01-gesamtuebersicht.json": overview(),
@@ -1491,10 +1543,18 @@ def build_all(out_dir: Path) -> list[Path]:
     }
     paths = []
     for name, dash in files.items():
+        if lang != "de":
+            dash = translate_dashboard(dash)
         path = out_dir / name
         path.write_text(json.dumps(dash, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         paths.append(path)
+    set_language("de")
     return paths
+
+
+def build_languages(base_dir: Path) -> list[Path]:
+    """Schreibt base_dir/de und base_dir/en."""
+    return [p for lang in LANGUAGES for p in build_all(base_dir / lang, lang)]
 
 
 if __name__ == "__main__":
@@ -1503,5 +1563,5 @@ if __name__ == "__main__":
         if len(sys.argv) > 1
         else Path(__file__).resolve().parents[1] / "grafana" / "dashboards"
     )
-    for p in build_all(target):
+    for p in build_languages(target):
         print(p)

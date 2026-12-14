@@ -1,29 +1,38 @@
 {% extends "base.html" %}
-{% block title %}Übersicht{% endblock %}
+{% block title %}{{ _("Übersicht") }}{% endblock %}
 {% block content %}
-<div class="kopf"><h1>Übersicht</h1><a class="knopf" href="/customers/new">Kunde hinzufügen</a></div>
-{% for line in setup_problems %}<p class="meldung fehler" role="alert">Einrichtung: {{ line }}</p>{% endfor %}
+<div class="kopf"><h1>{{ _("Übersicht") }}</h1><a class="knopf" href="/customers/new">{{ _("Kunde hinzufügen") }}</a></div>
+{% for line in setup_problems %}<p class="meldung fehler" role="alert">{{ _("Einrichtung: {line}", line=line) }}</p>{% endfor %}
 {% for g in groups %}
 <section class="karte" aria-labelledby="k-{{ g.customer['id'] }}">
   <div class="kopf">
     <h2 id="k-{{ g.customer['id'] }}">{{ g.customer['name'] }} <small>({{ g.customer['id'] }})</small></h2>
-    <a class="knopf zweit" href="/customers/{{ g.customer['id'] }}/cores/new">Core-Server hinzufügen</a>
-    <a class="knopf zweit" href="/customers/{{ g.customer['id'] }}/delete">Kunde löschen</a>
+    <a class="knopf zweit" href="/customers/{{ g.customer['id'] }}/cores/new">{{ _("Core-Server hinzufügen") }}</a>
+    <form method="post" action="/customers/{{ g.customer['id'] }}/language" class="zeile">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label for="lang-{{ g.customer['id'] }}" class="hilfe">{{ _("Sprache") }}</label>
+      <select id="lang-{{ g.customer['id'] }}" name="language">
+        <option value="de" {% if g.customer['language'] == "de" %}selected{% endif %}>Deutsch</option>
+        <option value="en" {% if g.customer['language'] == "en" %}selected{% endif %}>English</option>
+      </select>
+      <button class="zweit" type="submit">{{ _("Übernehmen") }}</button>
+    </form>
+    <a class="knopf zweit" href="/customers/{{ g.customer['id'] }}/delete">{{ _("Kunde löschen") }}</a>
   </div>
   {% for core, run in g.cores %}
   <div class="karte">
     <div class="kopf">
       <div><strong>{{ core.name }}</strong><br><span class="hilfe">{{ core.url }}</span></div>
-      <a class="knopf zweit" href="/cores/{{ core.id }}/edit">Bearbeiten</a>
+      <a class="knopf zweit" href="/cores/{{ core.id }}/edit">{{ _("Bearbeiten") }}</a>
     </div>
-    {% if run is none %}<p class="ampel offen">noch nie abgerufen</p>
-    {% elif run.errors %}<p class="ampel fehler">Fehler beim letzten Abruf ({{ run.at }}): {{ run.last_error or "unbekannt" }}</p>
-    {% else %}<p class="ampel ok">läuft, letzter Abruf {{ run.at }}</p>{% endif %}
-    {% if core.last_test_at %}<p class="hilfe">Letzter Verbindungstest ({{ core.last_test_at }}): {{ core.last_test_message }}</p>{% endif %}
+    {% if run is none %}<p class="ampel offen">{{ _("noch nie abgerufen") }}</p>
+    {% elif run.errors %}<p class="ampel fehler">{{ _("Fehler beim letzten Abruf ({at}): {error}", at=run.at, error=_(run.last_error or "unbekannt")) }}</p>
+    {% else %}<p class="ampel ok">{{ _("läuft, letzter Abruf {at}", at=run.at) }}</p>{% endif %}
+    {% if core.last_test_at %}<p class="hilfe">{{ _("Letzter Verbindungstest ({at}): {message}", at=core.last_test_at, message=_(core.last_test_message)) }}</p>{% endif %}
   </div>
-  {% else %}<p class="hilfe">Noch kein Core-Server angelegt.</p>{% endfor %}
+  {% else %}<p class="hilfe">{{ _("Noch kein Core-Server angelegt.") }}</p>{% endfor %}
 </section>
 {% else %}
-<p class="karte">Noch kein Kunde angelegt. Beginnen Sie mit „Kunde hinzufügen“.</p>
+<p class="karte">{{ _("Noch kein Kunde angelegt. Beginnen Sie mit „Kunde hinzufügen“.") }}</p>
 {% endfor %}
 {% endblock %}

@@ -14,7 +14,7 @@ from influxdb_client import Point, WritePrecision
 from .models import Channel, Device, Event, Inventory, Sensor, Status
 
 MESSAGE_LIMIT = 200
-DNS_PLACEHOLDER = "nicht auflösbar"
+DNS_PLACEHOLDER = "unresolved"  # neutral; die Dashboards zeigen es in der Sprache des Kunden
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
 

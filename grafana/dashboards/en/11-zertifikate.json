@@ -1,10 +1,10 @@
 {
   "uid": "prtg-zertifikate",
-  "title": "Zertifikate: Laufzeit",
+  "title": "Certificates: remaining validity",
   "tags": [
     "netmon24",
     "prtg",
-    "zertifikate"
+    "certificates"
   ],
   "timezone": "browser",
   "editable": true,
@@ -51,7 +51,7 @@
       },
       {
         "name": "group",
-        "label": "Gruppe",
+        "label": "Group",
         "type": "query",
         "datasource": {
           "type": "influxdb",
@@ -75,7 +75,7 @@
       },
       {
         "name": "device",
-        "label": "Gerät",
+        "label": "Device",
         "type": "query",
         "datasource": {
           "type": "influxdb",
@@ -147,7 +147,7 @@
       },
       {
         "name": "tag2",
-        "label": "Tag 2 (und)",
+        "label": "Tag 2 (and)",
         "type": "query",
         "datasource": {
           "type": "influxdb",
@@ -171,7 +171,7 @@
       },
       {
         "name": "tag3",
-        "label": "Tag 3 (und)",
+        "label": "Tag 3 (and)",
         "type": "query",
         "datasource": {
           "type": "influxdb",
@@ -201,7 +201,7 @@
   "links": [
     {
       "type": "dashboards",
-      "title": "Weitere Dashboards",
+      "title": "More dashboards",
       "tags": [
         "netmon24"
       ],
@@ -223,14 +223,14 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "<div style=\"text-align:center;font-family:Montserrat,Roboto,sans-serif\"><div style=\"font-size:38px;font-weight:600;line-height:1.2\">Zertifikate: Laufzeit</div>\n\n<div style=\"font-size:16px;opacity:.8\">Wie lange sind die Zertifikate noch gültig?</div></div>"
+        "content": "<div style=\"text-align:center;font-family:Montserrat,Roboto,sans-serif\"><div style=\"font-size:38px;font-weight:600;line-height:1.2\">Certificates: remaining validity</div>\n\n<div style=\"font-size:16px;opacity:.8\">How long are the certificates still valid?</div></div>"
       },
       "transparent": true
     },
     {
       "id": 1,
       "type": "stat",
-      "title": "Läuft in weniger als 14 Tagen ab",
+      "title": "Expires in less than 14 days",
       "datasource": {
         "type": "influxdb",
         "uid": "prtg-influx"
@@ -296,7 +296,7 @@
     {
       "id": 2,
       "type": "stat",
-      "title": "Läuft in 14 bis 29 Tagen ab",
+      "title": "Expires in 14 to 29 days",
       "datasource": {
         "type": "influxdb",
         "uid": "prtg-influx"
@@ -362,7 +362,7 @@
     {
       "id": 3,
       "type": "stat",
-      "title": "Zertifikate gesamt",
+      "title": "Certificates total",
       "datasource": {
         "type": "influxdb",
         "uid": "prtg-influx"
@@ -424,7 +424,7 @@
     {
       "id": 5,
       "type": "bargauge",
-      "title": "Restlaufzeit in Tagen je Zertifikat",
+      "title": "Remaining validity in days per certificate",
       "datasource": {
         "type": "influxdb",
         "uid": "prtg-influx"
@@ -447,11 +447,11 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "suffix: Tage",
+          "unit": "suffix: days",
           "min": 0,
           "max": 400,
           "decimals": 0,
-          "noValue": "Keine Daten im gewählten Zeitraum",
+          "noValue": "No data in the selected period",
           "color": {
             "mode": "thresholds"
           },
@@ -491,7 +491,7 @@
     {
       "id": 6,
       "type": "stat",
-      "title": "Abgelaufen",
+      "title": "Expired",
       "datasource": {
         "type": "influxdb",
         "uid": "prtg-influx"
@@ -557,7 +557,7 @@
     {
       "id": 7,
       "type": "stat",
-      "title": "Zertifikatssensoren mit Warnung oder Ausfall",
+      "title": "Certificate sensors with warning or failure",
       "datasource": {
         "type": "influxdb",
         "uid": "prtg-influx"
@@ -623,7 +623,7 @@
     {
       "id": 8,
       "type": "table",
-      "title": "Zertifikate im Einzelnen",
+      "title": "Certificates in detail",
       "datasource": {
         "type": "influxdb",
         "uid": "prtg-influx"
@@ -652,12 +652,12 @@
               "key": true
             },
             "renameByName": {
-              "device": "Gerät",
+              "device": "Device",
               "host": "Host",
               "sensor": "Sensor",
-              "tage": "Tage bis Ablauf",
-              "selbst": "Selbstsigniert",
-              "widerrufen": "Widerrufen",
+              "tage": "Days to expiration",
+              "selbst": "Self-signed",
+              "widerrufen": "Revoked",
               "status": "Status"
             },
             "indexByName": {
@@ -674,7 +674,7 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "noValue": "Keine Daten im gewählten Zeitraum",
+          "noValue": "No data in the selected period",
           "custom": {
             "align": "auto"
           }
@@ -688,11 +688,11 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Zeit"
+                "value": "Time"
               },
               {
                 "id": "unit",
-                "value": "time: DD.MM.YYYY HH:mm:ss"
+                "value": "time: YYYY-MM-DD HH:mm:ss"
               }
             ]
           },
@@ -716,7 +716,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Gerät"
+                "value": "Device"
               }
             ]
           },
@@ -728,7 +728,22 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "DNS-Name"
+                "value": "DNS name"
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "^(unresolved|nicht auflösbar)$",
+                      "result": {
+                        "text": "not resolvable",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
               }
             ]
           },
@@ -740,7 +755,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Meldung"
+                "value": "Message"
               }
             ]
           },
@@ -764,7 +779,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Sensortyp"
+                "value": "Sensor type"
               }
             ]
           },
@@ -776,7 +791,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Fehler"
+                "value": "Errors"
               },
               {
                 "id": "thresholds",
@@ -810,7 +825,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Dauer"
+                "value": "Duration"
               },
               {
                 "id": "unit",
@@ -826,7 +841,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Objekte gelesen"
+                "value": "Objects read"
               }
             ]
           },
@@ -838,19 +853,19 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Letzter Fehler"
+                "value": "Last error"
               }
             ]
           },
           {
             "matcher": {
               "id": "byName",
-              "options": "Tage bis Ablauf"
+              "options": "Days to expiration"
             },
             "properties": [
               {
                 "id": "unit",
-                "value": "suffix: Tage"
+                "value": "suffix: days"
               },
               {
                 "id": "decimals",
@@ -893,7 +908,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Selbstsigniert"
+              "options": "Self-signed"
             },
             "properties": [
               {
@@ -903,17 +918,17 @@
                     "type": "value",
                     "options": {
                       "0": {
-                        "text": "Nein",
+                        "text": "No",
                         "color": "#35d763",
                         "index": 0
                       },
                       "1": {
-                        "text": "Ja",
+                        "text": "Yes",
                         "color": "#e5484d",
                         "index": 1
                       },
                       "-1": {
-                        "text": "unbekannt",
+                        "text": "unknown",
                         "color": "#8a9ba0",
                         "index": 2
                       }
@@ -932,7 +947,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Widerrufen"
+              "options": "Revoked"
             },
             "properties": [
               {
@@ -942,17 +957,17 @@
                     "type": "value",
                     "options": {
                       "0": {
-                        "text": "Nein",
+                        "text": "No",
                         "color": "#35d763",
                         "index": 0
                       },
                       "1": {
-                        "text": "Ja",
+                        "text": "Yes",
                         "color": "#e5484d",
                         "index": 1
                       },
                       "-1": {
-                        "text": "unbekannt",
+                        "text": "unknown",
                         "color": "#8a9ba0",
                         "index": 2
                       }
@@ -986,22 +1001,22 @@
                         "index": 0
                       },
                       "1": {
-                        "text": "Warnung",
+                        "text": "Warning",
                         "color": "#f2c94c",
                         "index": 1
                       },
                       "2": {
-                        "text": "Ausfall",
+                        "text": "Down",
                         "color": "#e5484d",
                         "index": 2
                       },
                       "3": {
-                        "text": "Pausiert",
+                        "text": "Paused",
                         "color": "#4aa8ff",
                         "index": 3
                       },
                       "4": {
-                        "text": "Unbekannt",
+                        "text": "Unknown",
                         "color": "#8a9ba0",
                         "index": 4
                       }
@@ -1025,14 +1040,14 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Gerät"
+              "options": "Device"
             },
             "properties": [
               {
                 "id": "links",
                 "value": [
                   {
-                    "title": "Kanalverlauf öffnen",
+                    "title": "Open channel history",
                     "url": "/d/prtg-kanalverlauf?var-device=${__value.text}&${__url_time_range}"
                   }
                 ]
@@ -1046,7 +1061,7 @@
         "cellHeight": "md",
         "sortBy": [
           {
-            "displayName": "Tage bis Ablauf",
+            "displayName": "Days to expiration",
             "desc": false
           }
         ]
@@ -1055,7 +1070,7 @@
     {
       "id": 9,
       "type": "timeseries",
-      "title": "Restlaufzeit der zehn kürzesten Zertifikate",
+      "title": "Remaining validity of the ten shortest-lived certificates",
       "datasource": {
         "type": "influxdb",
         "uid": "prtg-influx"
@@ -1078,20 +1093,20 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "suffix: Tage",
+          "unit": "suffix: days",
           "decimals": 0,
           "custom": {
             "lineWidth": 1,
             "fillOpacity": 12,
             "showPoints": "never"
           },
-          "noValue": "Keine Daten im gewählten Zeitraum"
+          "noValue": "No data in the selected period"
         },
         "overrides": [
           {
             "matcher": {
               "id": "byName",
-              "options": "Tage"
+              "options": "Days"
             },
             "properties": [
               {
@@ -1118,7 +1133,7 @@
     {
       "id": 10,
       "type": "text",
-      "title": "Hinweis",
+      "title": "Note",
       "gridPos": {
         "x": 0,
         "y": 27,
@@ -1127,13 +1142,13 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "Gezeigt werden Sensoren mit dem Kanal Tage bis zum Ablauf (englisch: Days to Expiration), typischerweise mit den PRTG-Tags sslcertificate, tlscertificate oder certificate. Ampel: rot unter 14 Tagen, gelb unter 30 Tagen, sonst grün. Selbstsigniert und Widerrufen stammen aus den gleichnamigen Kanälen (unbekannt = Kanal liefert keinen Wert)."
+        "content": "Sensors with the channel days to expiration (German: Tage bis zum Ablauf) are shown, typically with the PRTG tags sslcertificate, tlscertificate or certificate. Traffic light: red below 14 days, yellow below 30 days, otherwise green. Self-signed and Revoked come from the channels of the same name (unknown = channel delivers no value)."
       }
     },
     {
       "id": 11,
       "type": "text",
-      "title": "Hinweis zur Anzeige",
+      "title": "Note on the display",
       "gridPos": {
         "x": 4,
         "y": 30,
@@ -1142,13 +1157,13 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "**Datenstand:** Alter des letzten Abrufs der PRTG-Daten, gelb nach 3, rot nach 10 Abrufintervallen. Die Ansicht aktualisiert sich alle 5 Minuten. Zeigt ein Feld einen Fehler oder bleibt es leer, ist die Datenbank gerade nicht erreichbar oder der Collector liefert nichts; die Felder füllen sich nach der Wiederkehr von selbst.\n\n**Auswahl:** Die Felder Core, Gruppe, Gerät, Sensor und Tag wirken zusammen als „und“. Mehrere Werte innerhalb eines Feldes gelten als „oder“. „All“ filtert nicht. Die Felder Tag, Tag 2 und Tag 3 gelten ebenfalls als „und“: ein Objekt muss zu jedem Feld mit Auswahl passen (Tag `web`, Tag 2 `db`: nur Objekte mit beiden Tags)."
+        "content": "**Data as of:** age of the last poll of the PRTG data, yellow after 3, red after 10 polling intervals. The view refreshes every 5 minutes. If a field shows an error or stays empty, the database is currently unreachable or the collector delivers nothing; the fields fill again on their own once it recovers.\n\n**Selection:** The fields Core, Group, Device, Sensor and Tag work together as “and”. Several values within one field count as “or”. “All” does not filter. The fields Tag, Tag 2 and Tag 3 also count as “and”: an object must match every field that has a selection (Tag `web`, Tag 2 `db`: only objects with both tags)."
       }
     },
     {
       "id": 12,
       "type": "stat",
-      "title": "Datenstand (Alter des letzten Abrufs)",
+      "title": "Data as of (age of the last poll)",
       "datasource": {
         "type": "influxdb",
         "uid": "prtg-influx"
@@ -1172,7 +1187,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "dtdurations",
-          "noValue": "kein Abruf",
+          "noValue": "no poll",
           "color": {
             "mode": "thresholds"
           },

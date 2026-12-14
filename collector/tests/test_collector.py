@@ -366,3 +366,70 @@ def test_log_run_survives_missing_last_error(caplog):
     caplog.set_level("INFO", logger="prtg_collector")
     col.log_run("k", "c", col.RunResult(points_written=0, errors=1, last_error=None))
     assert any(r.levelname == "WARNING" and "1 Fehler" in r.getMessage() for r in caplog.records)
+
+
+async def _result(client):
+    w = FakeWriter()
+    clients = {"core-a": client, "core-b": FakeClient(inv=_inv())}
+    results = await run_all(_cfg(), ENV, lambda core, token: clients[core.id], w, _dns(), NOW)
+    return results[("musterfirma", "core-a")], w
+
+
+async def test_run_result_carries_error_code_and_raw_text():
+    cases = [
+        (
+            FakeClient(error=PrtgError("c", 401, "API-Key abgelehnt (401).", "auth")),
+            col.E_PRTG_AUTH,
+        ),
+        (
+            FakeClient(error=PrtgError("c", None, "Zertifikat nicht vertrauenswürdig.", "tls")),
+            col.E_PRTG_TLS,
+        ),
+        (
+            FakeClient(
+                error=PrtgError("c", 500, "PRTG meldet einen Serverfehler (500).", "server")
+            ),
+            col.E_PRTG_SERVER,
+        ),
+        (
+            FakeClient(error=PrtgError("c", None, "Verbindungsfehler (ConnectError).")),
+            col.E_PRTG_OTHER,
+        ),
+        (FakeClient(error=RuntimeError("x")), col.E_UNEXPECTED),
+        (FakeClient(inv=_inv(1), channel_error=PrtgError("c", 404, "weg")), col.E_CHANNELS),
+        (FakeClient(inv=Inventory()), col.E_NO_OBJECTS),
+    ]
+    for client, code in cases:
+        res, _ = await _result(client)
+        assert res.error_code == code, (code, res.error_code, res.last_error)
+        assert res.last_error  # Rohtext bleibt für das Protokoll und für unbekannte Codes
+
+
+async def test_error_code_is_written_to_collector_run_only_on_errors():
+    _res, w = await _result(FakeClient(error=PrtgError("c", 401, "abgelehnt", "auth")))
+    run = next(ln for ln in w.lines("musterfirma") if ln.startswith("collector_run"))
+    assert 'error_code="prtg_auth"' in run
+    ok, w2 = await _result(FakeClient(inv=_inv()))
+    assert ok.error_code is None
+    run = next(ln for ln in w2.lines("musterfirma") if ln.startswith("collector_run"))
+    assert "error_code" not in run
+
+
+async def test_write_failure_and_timeout_have_codes():
+    class Broken(FakeWriter):
+        def write(self, customer, points):
+            raise ConnectionError("weg")
+
+    clients = {"core-a": FakeClient(inv=_inv()), "core-b": FakeClient(inv=_inv())}
+    results = await run_all(_cfg(), ENV, lambda c, t: clients[c.id], Broken(), _dns(), NOW)
+    assert results[("musterfirma", "core-a")].error_code == col.E_WRITE_FAILED
+
+    class Slow(FakeClient):
+        async def fetch_inventory(self):
+            await asyncio.sleep(5)
+
+    w = FakeWriter()
+    res = await col.run_core(
+        "musterfirma", _cfg().customers[0].cores[0], Slow(), w, _dns(), NOW, time_limit_s=0.05
+    )
+    assert res.error_code == col.E_TIMEOUT

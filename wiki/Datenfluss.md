@@ -2,6 +2,8 @@
 
 # Datenfluss: von PRTG bis InfluxDB
 
+English: [Data flow](Data-Flow)
+
 Diese Seite zeigt, was der Collector in jedem Lauf tut: Daten aus PRTG holen, aufbereiten und in InfluxDB ablegen. Gemeint ist der laufende Betrieb. Die Einrichtung (Buckets, Schlüssel, Dashboards) übernimmt das Portal einmalig beim Anlegen eines Kunden.
 
 ```mermaid

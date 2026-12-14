@@ -2,6 +2,12 @@
 
 Hier steht, was sich in jeder Version geändert hat. Die jeweils neueste Version steht oben.
 
+## 0.4.0 (14.12.2026)
+- Zweisprachig (Deutsch und Englisch): Die Sprache wird je Kunde im Portal gewählt. Sie gilt für die Grafana-Organisation des Kunden und für alle 13 Dashboards samt Beschreibungen und Hinweisen. Das Portal selbst richtet sich je Administrator nach dem Browser und lässt sich in den Einstellungen umstellen. Englische Zeit: `JJJJ-MM-TT HH:mm:ss`. Namen von Geräten, Sensoren und Kanälen bleiben, wie sie in PRTG stehen.
+- Dashboards liegen jetzt in `grafana/dashboards/de/` und `grafana/dashboards/en/`. Ältere Images ohne diese Ordner funktionieren weiter.
+- Der Collector schreibt bei Fehlern zusätzlich einen neutralen Fehlercode (`error_code`). Dashboard 1 zeigt den Text dazu in der Sprache des Kunden. Ältere Daten ohne Code zeigen weiter den Rohtext.
+- Ein nicht auflösbarer DNS-Name steht jetzt als `unresolved` in den Daten. Ältere Daten mit „nicht auflösbar“ werden in den Dashboards gleich angezeigt.
+
 ## 0.3.6 (14.12.2026)
 - Dashboard 1: Die Spalte „Letzter Fehler“ bleibt auch dann sichtbar (mit Strich), wenn kein Core einen Fehler hat. Seit 0.3.5 verschwand sie dann ganz.
 - Dashboard 11: In „Zertifikate im Einzelnen“ steht bei einem Sensor ohne Kanal „Selbstsigniert“ oder „Widerrufen“ jetzt „unbekannt“ statt „Keine Daten im gewählten Zeitraum“.

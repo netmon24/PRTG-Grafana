@@ -86,7 +86,7 @@ def test_status_point_has_expected_tags_and_fields():
 def test_missing_dns_writes_placeholder_so_queries_never_lack_the_column():
     inv = Inventory(devices=[_dev(host="")], sensors=[_sen()])
     [line] = _lines(status_points("k", "c", inv, {}, NOW))
-    assert r"dns_name=nicht\ auflösbar" in line
+    assert "dns_name=unresolved" in line
     assert "host=-" in line  # leerer Host: Platzhalter statt fehlender Spalte
 
 
@@ -165,3 +165,9 @@ def test_channel_without_unit_gets_placeholder_tag():
     inv = Inventory(devices=[_dev()], sensors=[_sen()])
     [line] = _lines(channel_points("k", "c", inv, [Channel(10, 1, "Anzahl", "", 3.0)], {}, NOW))
     assert "unit=-" in line  # Influx lässt leere Tags weg, Abfragen brauchen die Spalte
+
+
+def test_unresolved_dns_is_written_as_neutral_value():
+    from prtg_collector.points import DNS_PLACEHOLDER
+
+    assert DNS_PLACEHOLDER == "unresolved"

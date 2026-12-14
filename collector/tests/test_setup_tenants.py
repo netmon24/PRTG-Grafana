@@ -31,6 +31,7 @@ class FakeInflux:
 class FakeGrafana:
     def __init__(self):
         self.orgs, self.sources, self.dashboards = {}, {}, {}
+        self.languages, self.dashboard_languages = {}, {}
 
     def ensure_org(self, name):
         created = name not in self.orgs
@@ -42,8 +43,14 @@ class FakeGrafana:
         self.sources[org_id] = (bucket, token)
         return created
 
-    def ensure_dashboards(self, org_id, directory):
+    def ensure_org_language(self, org_id, language):
+        changed = self.languages.get(org_id) != language
+        self.languages[org_id] = language
+        return changed
+
+    def ensure_dashboards(self, org_id, directory, language="de"):
         self.dashboards[org_id] = sorted(p.name for p in Path(directory).glob("*.json"))
+        self.dashboard_languages[org_id] = (Path(directory).name, language)
         return len(self.dashboards[org_id])
 
 
@@ -123,10 +130,10 @@ def test_failing_customer_keeps_its_buckets_in_write_token(tmp_path):  # Befund 
     class Flaky(FakeGrafana):
         fail_for = None
 
-        def ensure_dashboards(self, org_id, directory):
+        def ensure_dashboards(self, org_id, directory, language="de"):
             if org_id == self.orgs.get(self.fail_for):
                 raise RuntimeError("Grafana 500")
-            return super().ensure_dashboards(org_id, directory)
+            return super().ensure_dashboards(org_id, directory, language)
 
     i, g = FakeInflux(), Flaky()
     _run(_cfg("a", "b"), i, g, tmp_path)
@@ -258,3 +265,130 @@ def test_influx_delete_series_uses_the_predicate_on_the_bucket():
     assert calls == {}
     admin.delete_series("prtg_k", 'core="x"')
     assert calls["predicate"] == 'core="x"' and calls["bucket"] == "prtg_k" and calls["org"] == "o"
+
+
+def _cfg_lang(**languages):
+    core = CoreConfig(id="c", url="https://x.example.invalid:1616", api_key_env="K")
+    return AppConfig(
+        customers=[
+            CustomerConfig(id=i, language=lang, cores=[core]) for i, lang in languages.items()
+        ]
+    )
+
+
+def _run_langs(cfg, influx, grafana, tmp_path, subdirs=("de", "en")):
+    base = tmp_path / "d"
+    for sub in subdirs:
+        (base / sub).mkdir(parents=True, exist_ok=True)
+        (base / sub / f"01-{sub}.json").write_text("{}")
+    return ensure_tenants(
+        cfg,
+        influx,
+        grafana,
+        token_dir=tmp_path / "tokens",
+        dashboard_dir=base,
+        influx_url="http://influxdb:8086",
+        influx_org="netmon24",
+        retention_days=365,
+    )
+
+
+def test_org_language_set_per_customer(tmp_path):
+    g = FakeGrafana()
+    _run_langs(_cfg_lang(alpha="de", beta="en"), FakeInflux(), g, tmp_path)
+    assert g.languages == {g.orgs["alpha"]: "de", g.orgs["beta"]: "en"}
+
+
+def test_dashboards_come_from_the_language_folder(tmp_path):
+    g = FakeGrafana()
+    _run_langs(_cfg_lang(alpha="de", beta="en"), FakeInflux(), g, tmp_path)
+    assert g.dashboards[g.orgs["alpha"]] == ["01-de.json"]
+    assert g.dashboards[g.orgs["beta"]] == ["01-en.json"]
+    assert g.dashboard_languages[g.orgs["beta"]] == ("en", "en")
+
+
+def test_missing_language_folder_falls_back(tmp_path):
+    g = FakeGrafana()
+    base = tmp_path / "d"
+    base.mkdir()
+    (base / "01.json").write_text("{}")
+    ensure_tenants(
+        _cfg_lang(beta="en"),
+        FakeInflux(),
+        g,
+        token_dir=tmp_path / "tokens",
+        dashboard_dir=base,
+        influx_url="http://influxdb:8086",
+        influx_org="netmon24",
+        retention_days=365,
+    )
+    assert g.dashboards[g.orgs["beta"]] == ["01.json"]
+
+
+def test_org_language_is_idempotent_over_http():
+    import httpx
+
+    from prtg_collector.setup_tenants import GrafanaHttp
+
+    state = {"language": "de-DE"}
+    puts = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers["X-Grafana-Org-Id"] == "7"
+        if request.method == "GET":
+            return httpx.Response(200, json={"language": state["language"], "theme": "dark"})
+        body = json.loads(request.content)
+        puts.append(body)
+        state["language"] = body["language"]
+        return httpx.Response(200, json={})
+
+    import json
+
+    grafana = GrafanaHttp("http://grafana", "pw")
+    grafana._http = httpx.Client(base_url="http://grafana", transport=httpx.MockTransport(handler))
+    assert grafana.ensure_org_language(7, "en") is True
+    assert state["language"] == "en-US" and puts[0]["theme"] == "dark"
+    assert grafana.ensure_org_language(7, "en") is False
+    assert len(puts) == 1
+
+
+def test_own_folder_is_renamed_on_language_change(tmp_path):
+    import json
+
+    import httpx
+
+    from prtg_collector.setup_tenants import GrafanaHttp
+
+    (tmp_path / "01-gesamtuebersicht.json").write_text(json.dumps({"uid": "a", "title": "A"}))
+    folders = {
+        "core-health": "Core Health",
+        "sensor-dashboard": "Sensor Dashboard",
+        "eigene": "Eigene",
+    }
+    renames = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content) if request.content else {}
+        path = request.url.path
+        if path.startswith("/api/folders/") and request.method == "GET":
+            uid = path.rsplit("/", 1)[1]
+            return httpx.Response(
+                200 if uid in folders else 404,
+                json={"uid": uid, "title": folders.get(uid), "version": 3},
+            )
+        if path.startswith("/api/folders/") and request.method == "PUT":
+            uid = path.rsplit("/", 1)[1]
+            folders[uid] = body["title"]
+            renames.append((uid, body["title"], body.get("version"), body.get("overwrite")))
+            return httpx.Response(200, json={})
+        return httpx.Response(200, json={})
+
+    grafana = GrafanaHttp("http://grafana", "pw")
+    grafana._http = httpx.Client(base_url="http://grafana", transport=httpx.MockTransport(handler))
+    grafana.ensure_dashboards(1, tmp_path, "en")
+    assert folders["eigene"] == "Custom"
+    assert renames == [("eigene", "Custom", 3, True)]
+    grafana.ensure_dashboards(1, tmp_path, "en")  # zweiter Lauf ändert nichts
+    assert len(renames) == 1
+    grafana.ensure_dashboards(1, tmp_path, "de")
+    assert folders["eigene"] == "Eigene"

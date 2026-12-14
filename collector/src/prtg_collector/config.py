@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 import yaml
@@ -123,6 +123,7 @@ class CoreConfig(BaseModel):
 class CustomerConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: Ident
+    language: Literal["de", "en"] = "de"
     cores: list[CoreConfig] = Field(min_length=1)
 
     @model_validator(mode="after")

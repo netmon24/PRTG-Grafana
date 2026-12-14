@@ -90,3 +90,13 @@ def test_interval_above_five_minutes_is_rejected():  # F28
 
     with pytest.raises(ValueError):
         CoreConfig(id="c", url="https://x.example.invalid:1616", interval_s=301)
+
+
+def test_customer_language_defaults_to_german_and_accepts_yaml_value(tmp_path):
+    from prtg_collector.config import CustomerConfig
+
+    core = {"id": "c1", "url": "https://prtg.example.invalid:1616", "api_key_env": "K"}
+    assert CustomerConfig(id="k", cores=[core]).language == "de"
+    assert CustomerConfig(id="k", language="en", cores=[core]).language == "en"
+    with pytest.raises(ValueError):
+        CustomerConfig(id="k", language="fr", cores=[core])

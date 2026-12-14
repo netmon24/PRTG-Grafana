@@ -20,6 +20,7 @@ import httpx
 from .config import AppConfig, ConfigError
 from .config_source import load_from_env
 from .flux import rollup_flux
+from .i18n import translate
 from .netenv import internal_tls, service_url
 from .writer import bucket_name
 
@@ -30,6 +31,7 @@ MAX_SERIES = 5000
 # Ordner der mitgelieferten Dashboards; was nicht in CORE_HEALTH steht, gehört zu den Sensoren
 CORE_HEALTH = ("core-health", "Core Health")
 SENSOR_DASHBOARD = ("sensor-dashboard", "Sensor Dashboard")
+GRAFANA_LANGUAGES = {"de": "de-DE", "en": "en-US"}
 OWN_FOLDER = ("eigene", "Eigene")  # leer; hier speichern Kunden ihre Kopien
 CORE_HEALTH_FILES = {"01-gesamtuebersicht.json", "06-probe-health.json"}
 WRITE_TOKEN = "collector-write"
@@ -48,7 +50,9 @@ class GrafanaAdmin(Protocol):
     def ensure_datasource(
         self, org_id: int, bucket: str, token: str, influx_url: str, influx_org: str
     ) -> bool: ...
-    def ensure_dashboards(self, org_id: int, directory: Path) -> int: ...
+    def ensure_org_language(self, org_id: int, language: str) -> bool: ...
+
+    def ensure_dashboards(self, org_id: int, directory: Path, language: str = "de") -> int: ...
 
 
 @dataclass
@@ -99,8 +103,13 @@ def ensure_tenants(
                 org_id, bucket_name(cust.id), token, influx_url, influx_org
             ):
                 report.created.append(f"Datenquelle für {cust.id}")
+            if grafana.ensure_org_language(org_id, cust.language):
+                report.created.append(f"Sprache der Grafana-Organisation {cust.id}")
             if dashboard_dir.is_dir():
-                grafana.ensure_dashboards(org_id, dashboard_dir)
+                by_language = dashboard_dir / cust.language
+                grafana.ensure_dashboards(
+                    org_id, by_language if by_language.is_dir() else dashboard_dir, cust.language
+                )
         except Exception as err:
             report.problems.append(f"Kunde {cust.id}: {type(err).__name__}: {str(err)[:150]}")
             log.exception("Einrichtung für %s fehlgeschlagen", cust.id)
@@ -305,12 +314,37 @@ class GrafanaHttp:
         self._http.post("/api/datasources", json=body, headers=h).raise_for_status()
         return True
 
-    def ensure_dashboards(self, org_id: int, directory: Path) -> int:
+    def ensure_org_language(self, org_id: int, language: str) -> bool:
+        """Setzt die Oberflächensprache der Organisation, nur bei Abweichung."""
+        wanted = GRAFANA_LANGUAGES[language]
+        h = self._org(org_id)
+        r = self._http.get("/api/org/preferences", headers=h)
+        r.raise_for_status()
+        prefs = r.json()
+        if prefs.get("language") == wanted:
+            return False
+        prefs["language"] = wanted
+        self._http.put("/api/org/preferences", json=prefs, headers=h).raise_for_status()
+        return True
+
+    def ensure_dashboards(self, org_id: int, directory: Path, language: str = "de") -> int:
         h = self._org(org_id)
         for uid, title in (CORE_HEALTH, SENSOR_DASHBOARD, OWN_FOLDER):
-            if self._http.get(f"/api/folders/{uid}", headers=h).status_code != 200:
+            title = translate(title, language)
+            found = self._http.get(f"/api/folders/{uid}", headers=h)
+            if found.status_code != 200:
                 self._http.post(
                     "/api/folders", json={"uid": uid, "title": title}, headers=h
+                ).raise_for_status()
+            elif found.json().get("title") != title:
+                self._http.put(
+                    f"/api/folders/{uid}",
+                    json={
+                        "title": title,
+                        "version": found.json().get("version"),
+                        "overwrite": True,
+                    },
+                    headers=h,
                 ).raise_for_status()
         count = 0
         for path in sorted(directory.glob("*.json")):

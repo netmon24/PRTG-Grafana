@@ -22,6 +22,7 @@ from ..config import (
     Filters,
     check_core_url,
 )
+from ..i18n import LANGUAGES
 from .crypto import Crypto
 from .tlsmodes import MODES, SERVICES, AcmePrefs, TlsSetting
 
@@ -50,6 +51,11 @@ CREATE TABLE IF NOT EXISTS acme_account(directory TEXT PRIMARY KEY, key_enc TEXT
 CREATE TABLE IF NOT EXISTS admin(username TEXT PRIMARY KEY, password_hash TEXT NOT NULL);
 INSERT OR IGNORE INTO meta(key, value) VALUES('version', '0');
 """
+
+
+def _check_language(language: str) -> None:
+    if language not in LANGUAGES:
+        raise ConfigError("Sprache ungültig: erlaubt sind de und en.")
 
 
 class CoreInput(BaseModel):
@@ -124,8 +130,19 @@ class ConfigStore:
         if not readonly:
             with self._lock:
                 self._db.executescript(_SCHEMA)
+                self._migrate()
                 self._db.commit()
         self._check_secret_key(readonly)
+
+    def _has_column(self, table: str, column: str) -> bool:
+        return any(r[1] == column for r in self._db.execute(f"PRAGMA table_info({table})"))
+
+    def _migrate(self) -> None:
+        """Ergänzt Spalten älterer Datenbanken (CREATE TABLE IF NOT EXISTS ändert vorhandene Tabellen nicht)."""
+        if not self._has_column("customer", "language"):
+            self._db.execute("ALTER TABLE customer ADD COLUMN language TEXT NOT NULL DEFAULT 'de'")
+        if not self._has_column("admin", "language"):
+            self._db.execute("ALTER TABLE admin ADD COLUMN language TEXT")
 
     def _check_secret_key(self, readonly: bool) -> None:
         """Ein falscher PORTAL_SECRET_KEY fällt beim Start auf, nicht erst beim ersten Abruf."""
@@ -156,19 +173,45 @@ class ConfigStore:
         self._db.commit()
 
     # --- Kunden ---
-    def add_customer(self, customer_id: str, name: str) -> None:
+    def add_customer(self, customer_id: str, name: str, language: str = "de") -> None:
         if not _ID.match(customer_id):
             raise ConfigError("Kennung ungültig: nur a-z, 0-9, _ und -, höchstens 32 Zeichen.")
+        _check_language(language)
         with self._lock:
             try:
-                self._db.execute("INSERT INTO customer(id, name) VALUES(?, ?)", (customer_id, name))
+                self._db.execute(
+                    "INSERT INTO customer(id, name, language) VALUES(?, ?, ?)",
+                    (customer_id, name, language),
+                )
             except sqlite3.IntegrityError:
                 raise ConfigError(f"Kunde {customer_id} gibt es schon.") from None
             self._bump()
 
     def customers(self) -> list[sqlite3.Row]:
         with self._lock:
-            return list(self._db.execute("SELECT id, name FROM customer ORDER BY name"))
+            lang = "language" if self._has_column("customer", "language") else "'de' AS language"
+            return list(self._db.execute(f"SELECT id, name, {lang} FROM customer ORDER BY name"))
+
+    def customer_language(self, customer_id: str) -> str:
+        with self._lock:
+            if not self._has_column("customer", "language"):
+                return "de"
+            r = self._db.execute(
+                "SELECT language FROM customer WHERE id=?", (customer_id,)
+            ).fetchone()
+        if r is None:
+            raise ConfigError(f"Kunde {customer_id} gibt es nicht.")
+        return str(r[0])
+
+    def set_customer_language(self, customer_id: str, language: str) -> None:
+        _check_language(language)
+        with self._lock:
+            done = self._db.execute(
+                "UPDATE customer SET language=? WHERE id=?", (language, customer_id)
+            )
+            if done.rowcount == 0:
+                raise ConfigError(f"Kunde {customer_id} gibt es nicht.")
+            self._bump()
 
     # --- Cores ---
     def add_core(self, customer_id: str, core: CoreInput) -> str:
@@ -434,7 +477,8 @@ class ConfigStore:
         ca_dir = self._ca_dir
         customers: list[CustomerConfig] = []
         with self._lock:
-            for c in self._db.execute("SELECT id FROM customer ORDER BY id").fetchall():
+            lang = "language" if self._has_column("customer", "language") else "'de' AS language"
+            for c in self._db.execute(f"SELECT id, {lang} FROM customer ORDER BY id").fetchall():
                 cores = []
                 q = (
                     "SELECT * FROM core WHERE customer_id=?"
@@ -476,7 +520,9 @@ class ConfigStore:
                         raise ConfigError(
                             f"Core {r['id']} ungültig: {err.error_count()} Fehler."
                         ) from None
-                customers.append(CustomerConfig.model_construct(id=c["id"], cores=cores))
+                customers.append(
+                    CustomerConfig.model_construct(id=c["id"], language=c["language"], cores=cores)
+                )
         return customers
 
     # --- Anmeldedaten ---
@@ -493,6 +539,22 @@ class ConfigStore:
                 "INSERT OR REPLACE INTO admin(username, password_hash) VALUES(?, ?)",
                 (username, password_hash),
             )
+            self._db.commit()
+
+    def admin_language(self, username: str) -> str | None:
+        with self._lock:
+            if not self._has_column("admin", "language"):
+                return None
+            r = self._db.execute(
+                "SELECT language FROM admin WHERE username=?", (username,)
+            ).fetchone()
+        return r[0] if r else None
+
+    def set_admin_language(self, username: str, language: str | None) -> None:
+        if language is not None:
+            _check_language(language)
+        with self._lock:
+            self._db.execute("UPDATE admin SET language=? WHERE username=?", (language, username))
             self._db.commit()
 
     def admin_names(self) -> list[str]:

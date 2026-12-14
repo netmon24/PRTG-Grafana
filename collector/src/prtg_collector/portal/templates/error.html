@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block title %}Das hat nicht geklappt{% endblock %}
+{% block title %}{{ _("Das hat nicht geklappt") }}{% endblock %}
 {% block content %}
-<h1>Das hat nicht geklappt</h1>
+<h1>{{ _("Das hat nicht geklappt") }}</h1>
 <p class="meldung fehler" role="alert">{{ error }}</p>
-<div class="zeile"><a class="knopf zweit" href="/">Zur Übersicht</a></div>
+<div class="zeile"><a class="knopf zweit" href="/">{{ _("Zur Übersicht") }}</a></div>
 {% endblock %}

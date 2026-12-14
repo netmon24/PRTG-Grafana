@@ -2,6 +2,8 @@
 
 # Auf einem Server ausrollen
 
+English: [Deployment](Deployment)
+
 Diese Anleitung bringt PRTG-Grafana auf einen Server, auf dem **Docker schon läuft**. Zwei Wege führen zum Ziel: mit der Kommandozeile (Weg A) oder über **Portainer** (Weg B). Beide ziehen die fertigen Images aus der GitHub-Registry. Auf dem Server wird nichts gebaut, und der Quelltext wird nicht gebraucht.
 
 > **Voraussetzung für jeden Betrieb außerhalb eines Testnetzes: TLS.** Im Portal melden Sie sich mit einem Passwort an und tragen API-Keys Ihrer PRTG-Server ein. Über `http` laufen beides unverschlüsselt durchs Netz. Betreiben Sie das Portal deshalb nur dann auf `0.0.0.0`, wenn Sie vorher Abschnitt 7 umgesetzt haben (eigenes Zertifikat, Let's Encrypt oder ein Proxy davor). Reines `http` ist für einen Rechner im Labor oder eine Vorführung gedacht.

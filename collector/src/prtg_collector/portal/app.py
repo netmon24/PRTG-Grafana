@@ -20,6 +20,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 
 from ..config import ConfigError, Filters
+from ..i18n import LANGUAGES, pick_language, translate
 from .acme import AcmeError
 from .auth import Auth
 from .purge import Purger
@@ -94,11 +95,34 @@ def create_app(
     def csrf_for(session: str) -> str:
         return hmac.new(csrf_secret, session.encode(), hashlib.sha256).hexdigest()
 
+    def request_language(request: Request) -> str:
+        """Wahl des angemeldeten Administrators, sonst Sprache des Browsers, sonst Deutsch."""
+        session = request.cookies.get(COOKIE, "")
+        user = auth.username(session) if auth.check(session) else None
+        chosen = store.admin_language(user) if user else None
+        return pick_language(chosen, request.headers.get("accept-language"))
+
+    def tr(request: Request, text: str, **values: object) -> str:
+        """Übersetzt einen deutschen Text in die Sprache dieser Anfrage."""
+        return translate(text, request_language(request), **values)
+
     def render(request: Request, name: str, code: int = 200, **ctx: Any) -> HTMLResponse:
         session = request.cookies.get(COOKIE, "")
+        lang = request_language(request)
         ctx.update(
-            csrf=csrf_for(session) if auth.check(session) else "", logged_in=auth.check(session)
+            csrf=csrf_for(session) if auth.check(session) else "",
+            logged_in=auth.check(session),
+            lang=lang,
+            _=lambda text, **values: translate(text, lang, **values),
+            date=lambda value: value.strftime("%Y-%m-%d" if lang == "en" else "%d.%m.%Y"),
         )
+        for key in (
+            "error",
+            "info",
+            "info_text",
+        ):  # Meldungen entstehen deutsch, die Anzeige übersetzt
+            if isinstance(ctx.get(key), str):
+                ctx[key] = translate(ctx[key], lang)
         return templates.TemplateResponse(request, name, ctx, status_code=code)
 
     @app.middleware("http")
@@ -140,7 +164,8 @@ def create_app(
             form = {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
             if not hmac.compare_digest(form.get("csrf", ""), csrf_for(session)):
                 raise HTTPException(
-                    status_code=403, detail="Ungültiges Formular-Token. Seite neu laden."
+                    status_code=403,
+                    detail=tr(request, "Ungültiges Formular-Token. Seite neu laden."),
                 )
         return form
 
@@ -223,11 +248,22 @@ def create_app(
         form = await guard(request)
         try:
             store.add_customer(
-                form.get("id", "").strip(), form.get("name", "").strip() or form.get("id", "")
+                form.get("id", "").strip(),
+                form.get("name", "").strip() or form.get("id", ""),
+                language=form.get("language") or request_language(request),
             )
         except ConfigError as err:
             return render(request, "customer_new.html", 400, error=str(err), form=form)
         changed()
+        return redirect("/")
+
+    @app.post("/customers/{customer_id}/language")
+    async def customer_language(request: Request, customer_id: str) -> Response:
+        form = await guard(request)
+        language = form.get("language", "")
+        if store.customer_language(customer_id) != language:
+            store.set_customer_language(customer_id, language)
+            changed()  # löst die Einrichtung aus: Organisationssprache und Dashboards
         return redirect("/")
 
     # --- Cores ---
@@ -555,7 +591,18 @@ def create_app(
     @app.get("/settings", response_class=HTMLResponse)
     async def settings(request: Request) -> HTMLResponse:
         await guard(request)
-        return render(request, "settings.html")
+        user = auth.username(request.cookies.get(COOKIE)) or ""
+        return render(request, "settings.html", current_language=store.admin_language(user) or "")
+
+    @app.post("/settings/language", response_class=HTMLResponse)
+    async def change_language(request: Request) -> Response:
+        form = await guard(request)
+        language = form.get("language", "")
+        if language not in ("", *LANGUAGES):
+            return render(request, "settings.html", 400, error="Sprache ungültig.")
+        user = auth.username(request.cookies.get(COOKIE)) or ""
+        store.set_admin_language(user, language or None)
+        return redirect("/settings")
 
     @app.post("/settings/password", response_class=HTMLResponse)
     async def change_password(request: Request) -> HTMLResponse:

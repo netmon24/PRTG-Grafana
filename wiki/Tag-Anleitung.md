@@ -2,6 +2,8 @@
 
 # Eigene Ansicht per PRTG-Tag
 
+English: [Own view by PRTG tag](Tag-Guide)
+
 Sie brauchen keinen Code. Die Tags, die Sie in PRTG vergeben, stehen in Grafana als Filter bereit.
 
 1. In PRTG am Gerät oder Sensor ein Tag vergeben, zum Beispiel `linie1`. Geerbte Tags der übergeordneten Objekte zählen mit.

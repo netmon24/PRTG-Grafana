@@ -25,7 +25,7 @@ from .points import (
     status_points,
     tag_catalog_points,
 )
-from .prtg_client import PrtgError
+from .prtg_client import LICENSE_MESSAGE, PrtgError
 from .writer import Writer
 
 SCHEMA_VERSION = 1
@@ -72,11 +72,29 @@ def _make_client(factory: ClientFactory, core: CoreConfig, token: str) -> Invent
         return _FailedClient(err)
 
 
+# Neutrale Fehlercodes. Die Dashboards zeigen je Code den Text in der Sprache des Kunden;
+# `last_error` (deutscher Rohtext) bleibt für das Protokoll und für Codes, die ein Dashboard nicht kennt.
+E_PRTG_AUTH = "prtg_auth"
+E_PRTG_LICENSE = "prtg_license"
+E_PRTG_TLS = "prtg_tls"
+E_PRTG_SERVER = "prtg_server"
+E_PRTG_OTHER = "prtg_error"
+E_CHANNELS = "channels_unreadable"
+E_NO_OBJECTS = "no_objects"
+E_DROPPED = "points_dropped"
+E_SKIPPED = "objects_skipped"
+E_TIMEOUT = "timeout"
+E_WRITE_FAILED = "write_failed"
+E_UNEXPECTED = "unexpected"
+_PRTG_KIND_CODES = {"auth": E_PRTG_AUTH, "tls": E_PRTG_TLS, "server": E_PRTG_SERVER}
+
+
 @dataclass
 class RunResult:
     points_written: int = 0
     errors: int = 0
     last_error: str | None = None
+    error_code: str | None = None
 
 
 def _run_point(
@@ -88,6 +106,7 @@ def _run_point(
     written: int,
     errors: int,
     last_error: str | None,
+    error_code: str | None = None,
 ) -> Point:
     p = (
         Point("collector_run")
@@ -101,6 +120,8 @@ def _run_point(
     )
     if last_error:
         p = p.field("last_error", last_error[:200])
+    if last_error and error_code:
+        p = p.field("error_code", error_code)
     return p.time(now.replace(microsecond=0), WritePrecision.S)
 
 
@@ -144,6 +165,7 @@ async def _channel_points(
     except PrtgError as err:
         result.errors += 1
         result.last_error = f"Kanalwerte nicht lesbar: {err.message}"
+        result.error_code = E_CHANNELS
         return []
     wanted = {s.id for s in inv.sensors}
     kept = [c for c in channels if c.sensor_id in wanted]
@@ -222,6 +244,7 @@ async def run_core(
                 result.last_error = (
                     "PRTG lieferte keine Geräte und Sensoren (Lizenz und Rechte prüfen)."
                 )
+                result.error_code = E_NO_OBJECTS
                 log.warning("%s/%s: %s", customer, core.id, result.last_error)
             inv = apply_filters(fetched, core.filters)
             objects = len(inv.sensors)
@@ -238,17 +261,26 @@ async def run_core(
         result.errors += stats.dropped
         if stats.dropped:
             result.last_error = f"{stats.dropped} Datenpunkte ohne bekanntes Gerät verworfen."
+            result.error_code = E_DROPPED
         if fetched.skipped:
             result.errors += 1
             result.last_error = f"{fetched.skipped} Objekte mit unbrauchbaren Angaben übersprungen."
+            result.error_code = E_SKIPPED
     except PrtgError as err:
         result.errors, result.last_error = 1, err.message
+        result.error_code = (
+            E_PRTG_LICENSE
+            if err.message == LICENSE_MESSAGE
+            else _PRTG_KIND_CODES.get(err.kind, E_PRTG_OTHER)
+        )
     except TimeoutError:
         points = []
         result.errors = 1
         result.last_error = f"Abruf nach {limit:g} s abgebrochen (Core antwortet zu langsam)."
+        result.error_code = E_TIMEOUT
     except Exception as err:
         result.errors, result.last_error = 1, f"Unerwarteter Fehler ({type(err).__name__})."
+        result.error_code = E_UNEXPECTED
         log.exception("Lauf für %s/%s fehlgeschlagen", customer, core.id)
     result.points_written = len(points)
     duration_ms = int((time.monotonic() - started) * 1000)
@@ -262,6 +294,7 @@ async def run_core(
             result.points_written,
             result.errors,
             result.last_error,
+            result.error_code,
         )
     )
     try:
@@ -271,6 +304,7 @@ async def run_core(
         status = getattr(err, "status", None)
         status = status if isinstance(status, int) else None
         result.last_error = write_error_message(status, type(err).__name__)
+        result.error_code = E_WRITE_FAILED
         excerpt = _body_excerpt(err) if status else ""
         if excerpt:
             log.error("%s/%s: Antwort von InfluxDB: %s", customer, core.id, excerpt)

@@ -7,11 +7,13 @@
 
 # PRTG-Grafana
 
+English: [README.en.md](README.en.md)
+
 Ihre PRTG-Daten, frei auswertbar: Dieses Paket von netmon24 holt Messwerte und Zustände aus einem oder mehreren PRTG-Servern, speichert sie ein Jahr lang und zeigt sie in fertigen Grafana-Dashboards. Kunden und Kollegen können daraus eigene Ansichten bauen, ohne etwas zu programmieren.
 
 PRTG wird dabei **nur gelesen**. Es wird nichts in PRTG angelegt, geändert oder pausiert.
 
-Aktuelle Version: 0.3.6. Läuft mit Docker, die fertigen Images gibt es kostenlos in der GitHub-Registry.
+Aktuelle Version: 0.4.0. Läuft mit Docker, die fertigen Images gibt es kostenlos in der GitHub-Registry.
 
 ## Was Sie bekommen
 
@@ -20,6 +22,7 @@ Aktuelle Version: 0.3.6. Läuft mit Docker, die fertigen Images gibt es kostenlo
 - **Mehrere Kunden getrennt:** Jeder Kunde hat seine eigene Grafana-Organisation und seine eigene Datenablage. Ein Kunde sieht nur seine Daten.
 - **Ein Verwaltungsportal im Browser:** Kunden und PRTG-Server eintragen, Verbindung testen, Zertifikate bestätigen, Zeiten und Filter einstellen. Dateien bearbeiten müssen Sie dafür nicht.
 - **Verschlüsselung** für Grafana, Datenbank und Portal, wahlweise mit eigenem Zertifikat oder Let's Encrypt.
+- **Deutsch und Englisch:** Die Sprache wählen Sie je Kunde im Portal. Sie gilt für die Grafana-Organisation und für alle Dashboards samt Beschreibungen und Hinweisen. Das Portal selbst richtet sich je Administrator nach der Sprache des Browsers. English documentation: [README.en.md](README.en.md).
 
 ## So fangen Sie an
 
@@ -43,6 +46,7 @@ Alles Weitere, also Datenbank, Zugangsschlüssel, Grafana-Organisation und Dashb
 | Wie lange Daten aufbewahrt werden | `.env`: `INFLUX_RETENTION_DAYS` | 365 Tage |
 | Port des Portals und wer darauf zugreifen darf | `.env`: `PORTAL_PORT`, `PORTAL_BIND` | 8088, nur intern |
 | PRTG-Server, API-Keys, Zertifikate, Abruftakt, Filter | **Portal** | alle 60 Sekunden |
+| Sprache von Grafana und den Dashboards | **Portal**, je Kunde | Deutsch |
 | Verschlüsselung für Grafana, Datenbank und Portal | **Portal**, Seite Zertifikate | aus |
 
 Der Wert `PORTAL_SECRET_KEY` schützt die im Portal gespeicherten API-Keys. Notieren Sie ihn sicher und ändern Sie ihn nach dem ersten Einsatz nicht mehr, sonst sind die Keys nicht mehr lesbar.

@@ -2,6 +2,8 @@
 
 # Betreiber-Handbuch
 
+English: [Operator handbook](Operator-Handbook)
+
 Dieses Handbuch ist für alle, die PRTG-Grafana betreiben. Wie Sie es auf einen Server bringen, steht in `docs/ausrollen.md`.
 
 ## Die vier Dienste

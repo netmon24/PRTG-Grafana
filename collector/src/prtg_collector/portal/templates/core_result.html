@@ -1,21 +1,21 @@
 {% extends "base.html" %}
-{% block title %}Verbindungstest{% endblock %}
+{% block title %}{{ _("Verbindungstest") }}{% endblock %}
 {% block content %}
-<h1>Verbindungstest: {{ core.name }}</h1>
+<h1>{{ _("Verbindungstest: {name}", name=core.name) }}</h1>
 {% if result %}
-  <p class="meldung {{ 'ok' if result.ok else 'fehler' }}" role="status">{{ result.message_de }}</p>
+  <p class="meldung {{ 'ok' if result.ok else 'fehler' }}" role="status">{{ _(result.message_de) }}</p>
   {% if result.code in ('tls_untrusted', 'tls_changed') and result.cert %}
   <form class="karte" method="post" action="/cores/{{ core.id }}/trust">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <input type="hidden" name="sha256" value="{{ result.cert.sha256 }}">
-    <h2>Zertifikat des Core-Servers</h2>
-    <dl><dt>Ausgestellt für</dt><dd>{{ result.cert.subject }}</dd>
-        <dt>Aussteller</dt><dd>{{ result.cert.issuer }}</dd>
-        <dt>Gültig bis</dt><dd>{{ result.cert.not_after.strftime('%d.%m.%Y') }}</dd></dl>
-    <p>Fingerabdruck (SHA-256):</p><p class="finger">{{ result.cert.sha256_pretty }}</p>
-    <div class="zeile"><button type="submit">Diesem Zertifikat vertrauen</button></div>
+    <h2>{{ _("Zertifikat des Core-Servers") }}</h2>
+    <dl><dt>{{ _("Ausgestellt für") }}</dt><dd>{{ result.cert.subject }}</dd>
+        <dt>{{ _("Aussteller") }}</dt><dd>{{ result.cert.issuer }}</dd>
+        <dt>{{ _("Gültig bis") }}</dt><dd>{{ date(result.cert.not_after) }}</dd></dl>
+    <p>{{ _("Fingerabdruck (SHA-256):") }}</p><p class="finger">{{ result.cert.sha256_pretty }}</p>
+    <div class="zeile"><button type="submit">{{ _("Diesem Zertifikat vertrauen") }}</button></div>
   </form>
   {% endif %}
 {% endif %}
-<div class="zeile"><a class="knopf zweit" href="/cores/{{ core.id }}/edit">Zurück zum Core-Server</a></div>
+<div class="zeile"><a class="knopf zweit" href="/cores/{{ core.id }}/edit">{{ _("Zurück zum Core-Server") }}</a></div>
 {% endblock %}

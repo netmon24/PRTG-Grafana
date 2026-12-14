@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="de">
+<html lang="{{ lang }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Portal{% endblock %} – netmon24 PRTG-Grafana</title>
+  <title>{% block title %}{{ _("Portal") }}{% endblock %} – netmon24 PRTG-Grafana</title>
   <link rel="icon" type="image/svg+xml" href="/static/netmon24-mark.svg">
   <link rel="stylesheet" href="/static/portal.css">
 </head>
@@ -11,13 +11,13 @@
 <header>
   <div class="marke"><img class="logo" src="/static/netmon24-logo-white.svg" alt="netmon24"> <span>PRTG-Grafana</span></div>
   {% if logged_in %}
-  <nav aria-label="Hauptmenü">
-    <a href="/">Übersicht</a>
-    <a href="/certificates">Zertifikate</a>
-    <a href="/users">Benutzer</a>
-    <a href="/settings">Einstellungen</a>
+  <nav aria-label="{{ _('Hauptmenü') }}">
+    <a href="/">{{ _("Übersicht") }}</a>
+    <a href="/certificates">{{ _("Zertifikate") }}</a>
+    <a href="/users">{{ _("Benutzer") }}</a>
+    <a href="/settings">{{ _("Einstellungen") }}</a>
   </nav>
-  <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="zweit" type="submit">Abmelden</button></form>
+  <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="zweit" type="submit">{{ _("Abmelden") }}</button></form>
   {% endif %}
 </header>
 <main>

@@ -4,6 +4,7 @@ import json
 import os
 import uuid
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import build_dashboards
 import httpx
@@ -417,3 +418,84 @@ def test_status_changes_are_derived_with_old_and_new_status(seeded):
     by = [dict(zip(cols, r.strip(",").split(","), strict=False)) for r in body]
     s10 = next(r for r in by if r["sensor"] == "S10")
     assert (s10["von"], s10["neu"]) == ("0", "2")
+
+
+def test_every_english_panel_query_is_valid_flux(seeded, tmp_path):
+    """Die übersetzten Spalten- und Reihennamen dürfen keine Abfrage unbrauchbar machen."""
+    customer, _ = seeded
+    for path in build_dashboards.build_all(tmp_path, "en"):
+        dash = json.loads(path.read_text(encoding="utf-8"))
+        for panel in dash["panels"]:
+            for t in panel.get("targets", []):
+                flux = build_dashboards.render_flux(
+                    t["query"], bucket_name(customer), core="core-a", group="G", device="A"
+                )
+                _query(flux)  # wirft bei Syntax- und Typfehlern
+
+
+def _error_rows(client, customer, build_language, runs):
+    """Schreibt Läufe, fragt Dashboard 1 „Letzter Fehler“ je Core ab und liefert {core: Text}."""
+    now = datetime.now(UTC).replace(second=0, microsecond=0)
+
+    def run(core, last_error, code):
+        p = (
+            Point("collector_run")
+            .tag("customer", customer)
+            .tag("core", core)
+            .field("duration_ms", 5)
+            .field("objects_read", 2)
+            .field("points_written", 4)
+            .field("errors", 1 if last_error else 0)
+            .field("schema_version", 1)
+            .time(now, WritePrecision.S)
+        )
+        if last_error:
+            p = p.field("last_error", last_error)
+        return p.field("error_code", code) if code else p
+
+    client.write_api(write_options=SYNCHRONOUS).write(
+        bucket=bucket_name(customer), record=[run(c, e, k) for c, e, k in runs]
+    )
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        build_dashboards.build_all(Path(tmp), build_language)
+        dash = json.loads((Path(tmp) / "01-gesamtuebersicht.json").read_text(encoding="utf-8"))
+    panel = next(
+        p
+        for p in dash["panels"]
+        if p["title"] in ("Collector-Gesundheit je Core", "Collector health per core")
+    )
+    query = next(t["query"] for t in panel["targets"] if "error_code" in t["query"])
+    out = {}
+    for core, _, _ in runs:
+        flux = build_dashboards.render_flux(query, bucket_name(customer), core=core)
+        rows = _records(_query(flux))
+        out[core] = rows[0]["last_error"]
+    return out
+
+
+def test_last_error_panel_shows_localized_text_for_known_code(seeded):
+    customer, client = seeded
+    runs = [
+        ("core-a", "API-Key abgelehnt (401).", "prtg_auth"),
+        ("core-b", "Rohtext ohne Code", None),
+        ("core-c", "Rohtext zu neuem Code", "gibt_es_noch_nicht"),
+    ]
+    german = _error_rows(client, customer, "de", runs)
+    assert german["core-a"].startswith("API-Key abgelehnt oder ohne Leserechte")
+    assert german["core-b"] == "Rohtext ohne Code"
+    assert german["core-c"] == "Rohtext zu neuem Code"
+    english = _error_rows(client, customer, "en", runs)
+    assert english["core-a"].startswith("API key rejected or without read rights")
+    assert english["core-b"] == "Rohtext ohne Code"  # ohne Code bleibt der Rohtext stehen
+
+
+def test_old_dns_value_is_still_mapped():
+    """Ältere Daten tragen „nicht auflösbar“, neue „unresolved“: beide zeigt Grafana gleich an."""
+    import re
+
+    mapping = build_dashboards.dns_mapping()["value"][0]["options"]
+    for value in ("unresolved", "nicht auflösbar"):
+        assert re.match(mapping["pattern"], value)
+    assert not re.match(mapping["pattern"], "srv-01.example.invalid")

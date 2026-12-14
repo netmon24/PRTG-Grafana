@@ -1,10 +1,10 @@
 {
   "uid": "prtg-festplatten",
-  "title": "Festplatten und Speicherplatz",
+  "title": "Disks and storage space",
   "tags": [
     "netmon24",
     "prtg",
-    "festplatten"
+    "disks"
   ],
   "timezone": "browser",
   "editable": true,
@@ -51,7 +51,7 @@
       },
       {
         "name": "group",
-        "label": "Gruppe",
+        "label": "Group",
         "type": "query",
         "datasource": {
           "type": "influxdb",
@@ -75,7 +75,7 @@
       },
       {
         "name": "device",
-        "label": "Gerät",
+        "label": "Device",
         "type": "query",
         "datasource": {
           "type": "influxdb",
@@ -147,7 +147,7 @@
       },
       {
         "name": "tag2",
-        "label": "Tag 2 (und)",
+        "label": "Tag 2 (and)",
         "type": "query",
         "datasource": {
           "type": "influxdb",
@@ -171,7 +171,7 @@
       },
       {
         "name": "tag3",
-        "label": "Tag 3 (und)",
+        "label": "Tag 3 (and)",
         "type": "query",
         "datasource": {
           "type": "influxdb",
@@ -201,7 +201,7 @@
   "links": [
     {
       "type": "dashboards",
-      "title": "Weitere Dashboards",
+      "title": "More dashboards",
       "tags": [
         "netmon24"
       ],
@@ -223,14 +223,14 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "<div style=\"text-align:center;font-family:Montserrat,Roboto,sans-serif\"><div style=\"font-size:38px;font-weight:600;line-height:1.2\">Festplatten und Speicherplatz</div>\n\n<div style=\"font-size:16px;opacity:.8\">Belegt und frei je Laufwerk.</div></div>"
+        "content": "<div style=\"text-align:center;font-family:Montserrat,Roboto,sans-serif\"><div style=\"font-size:38px;font-weight:600;line-height:1.2\">Disks and storage space</div>\n\n<div style=\"font-size:16px;opacity:.8\">Used and free per drive.</div></div>"
       },
       "transparent": true
     },
     {
       "id": 1,
       "type": "stat",
-      "title": "Speicher gesamt",
+      "title": "Storage total",
       "datasource": {
         "type": "influxdb",
         "uid": "prtg-influx"
@@ -254,7 +254,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "bytes",
-          "noValue": "keine Daten",
+          "noValue": "no data",
           "color": {
             "mode": "thresholds"
           },
@@ -292,7 +292,7 @@
     {
       "id": 2,
       "type": "stat",
-      "title": "Speicher offen",
+      "title": "Storage open",
       "datasource": {
         "type": "influxdb",
         "uid": "prtg-influx"
@@ -316,7 +316,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "bytes",
-          "noValue": "keine Daten",
+          "noValue": "no data",
           "color": {
             "mode": "thresholds"
           },
@@ -354,7 +354,7 @@
     {
       "id": 3,
       "type": "stat",
-      "title": "Frei insgesamt in Prozent",
+      "title": "Free in total in percent",
       "datasource": {
         "type": "influxdb",
         "uid": "prtg-influx"
@@ -378,7 +378,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "percent",
-          "noValue": "keine Daten",
+          "noValue": "no data",
           "color": {
             "mode": "thresholds"
           },
@@ -424,7 +424,7 @@
     {
       "id": 5,
       "type": "bargauge",
-      "title": "Freier Platz je Laufwerk in Prozent",
+      "title": "Free space per drive in percent",
       "datasource": {
         "type": "influxdb",
         "uid": "prtg-influx"
@@ -442,7 +442,7 @@
             "type": "influxdb",
             "uid": "prtg-influx"
           },
-          "query": "import \"regexp\"\n\nfrom(bucket: v.defaultBucket)\n  |> range(start: -15m)\n  |> filter(fn: (r) => r._measurement == \"prtg_channel\" and r._field == \"value\")\n  |> filter(fn: (r) => r.core =~ /^${core:regex}$/)\n  |> filter(fn: (r) => r.prtg_tags =~ /(^|\\|)${tag:regex}(\\||$)/)\n  |> filter(fn: (r) => r.prtg_tags =~ /(^|\\|)${tag2:regex}(\\||$)/)\n  |> filter(fn: (r) => r.prtg_tags =~ /(^|\\|)${tag3:regex}(\\||$)/)\n  |> filter(fn: (r) => r.group =~ /^${group:regex}$/)\n  |> filter(fn: (r) => r.device =~ /^${device:regex}$/)\n  |> filter(fn: (r) => r.sensor =~ /^${sensor:regex}$/)\n  |> filter(fn: (r) => r.prtg_tags =~ /(^|\\|)(diskspacesensor|diskfreesensor)(\\||$)/)\n  |> filter(fn: (r) => r.channel =~ /^(Freie Bytes|Free Bytes|Freier Platz|Free Space|Freier Speicher)( %)?( [^ ].*)?$/ and not (r.channel =~ /gesamt/))\n  |> last()\n  |> group(columns: [\"core\", \"sensor_id\", \"channel_id\", \"_field\"])\n  |> top(n: 1, columns: [\"_time\"])\n  |> map(fn: (r) => {\n      d = regexp.replaceAllString(r: /^(Freie Bytes|Free Bytes|Freier Platz|Free Space|Freier Speicher)( %)?\\s*/, v: r.channel, t: \"\")\n      return {r with kind: if r.unit == \"%\" then \"pct\" else \"free\", drive: if d == \"\" then r.sensor else d}\n    })\n  |> keep(columns: [\"core\", \"device\", \"sensor\", \"drive\", \"kind\", \"_value\"])\n  |> group()\n  |> pivot(rowKey: [\"core\", \"device\", \"sensor\", \"drive\"], columnKey: [\"kind\"], valueColumn: \"_value\")\n  |> filter(fn: (r) => exists r.free and exists r.pct and r.pct > 0.0)\n  |> map(fn: (r) => ({r with total: r.free / r.pct * 100.0}))\n  |> map(fn: (r) => ({Laufwerk: r.device + \" \" + r.drive, \"Frei in Prozent\": r.pct}))\n  |> sort(columns: [\"Frei in Prozent\"])"
+          "query": "import \"regexp\"\n\nfrom(bucket: v.defaultBucket)\n  |> range(start: -15m)\n  |> filter(fn: (r) => r._measurement == \"prtg_channel\" and r._field == \"value\")\n  |> filter(fn: (r) => r.core =~ /^${core:regex}$/)\n  |> filter(fn: (r) => r.prtg_tags =~ /(^|\\|)${tag:regex}(\\||$)/)\n  |> filter(fn: (r) => r.prtg_tags =~ /(^|\\|)${tag2:regex}(\\||$)/)\n  |> filter(fn: (r) => r.prtg_tags =~ /(^|\\|)${tag3:regex}(\\||$)/)\n  |> filter(fn: (r) => r.group =~ /^${group:regex}$/)\n  |> filter(fn: (r) => r.device =~ /^${device:regex}$/)\n  |> filter(fn: (r) => r.sensor =~ /^${sensor:regex}$/)\n  |> filter(fn: (r) => r.prtg_tags =~ /(^|\\|)(diskspacesensor|diskfreesensor)(\\||$)/)\n  |> filter(fn: (r) => r.channel =~ /^(Freie Bytes|Free Bytes|Freier Platz|Free Space|Freier Speicher)( %)?( [^ ].*)?$/ and not (r.channel =~ /gesamt/))\n  |> last()\n  |> group(columns: [\"core\", \"sensor_id\", \"channel_id\", \"_field\"])\n  |> top(n: 1, columns: [\"_time\"])\n  |> map(fn: (r) => {\n      d = regexp.replaceAllString(r: /^(Freie Bytes|Free Bytes|Freier Platz|Free Space|Freier Speicher)( %)?\\s*/, v: r.channel, t: \"\")\n      return {r with kind: if r.unit == \"%\" then \"pct\" else \"free\", drive: if d == \"\" then r.sensor else d}\n    })\n  |> keep(columns: [\"core\", \"device\", \"sensor\", \"drive\", \"kind\", \"_value\"])\n  |> group()\n  |> pivot(rowKey: [\"core\", \"device\", \"sensor\", \"drive\"], columnKey: [\"kind\"], valueColumn: \"_value\")\n  |> filter(fn: (r) => exists r.free and exists r.pct and r.pct > 0.0)\n  |> map(fn: (r) => ({r with total: r.free / r.pct * 100.0}))\n  |> map(fn: (r) => ({Drive: r.device + \" \" + r.drive, \"Free in percent\": r.pct}))\n  |> sort(columns: [\"Free in percent\"])"
         }
       ],
       "fieldConfig": {
@@ -451,7 +451,7 @@
           "decimals": 1,
           "min": 0,
           "max": 100,
-          "noValue": "Keine Daten im gewählten Zeitraum",
+          "noValue": "No data in the selected period",
           "color": {
             "mode": "thresholds"
           },
@@ -493,7 +493,7 @@
     {
       "id": 6,
       "type": "timeseries",
-      "title": "Freier Platz in Prozent",
+      "title": "Free space in percent",
       "datasource": {
         "type": "influxdb",
         "uid": "prtg-influx"
@@ -526,7 +526,7 @@
               "mode": "dashed"
             }
           },
-          "noValue": "Keine Daten im gewählten Zeitraum",
+          "noValue": "No data in the selected period",
           "displayName": "${__field.labels.reihe}",
           "min": 0,
           "max": 100,
@@ -566,7 +566,7 @@
     {
       "id": 7,
       "type": "table",
-      "title": "Laufwerke, schlechteste zuerst",
+      "title": "Drives, worst first",
       "datasource": {
         "type": "influxdb",
         "uid": "prtg-influx"
@@ -593,12 +593,12 @@
           "options": {
             "renameByName": {
               "core": "Core",
-              "device": "Gerät",
+              "device": "Device",
               "sensor": "Sensor",
-              "drive": "Laufwerk",
-              "pct": "Frei in Prozent",
-              "free": "Frei",
-              "total": "Gesamt"
+              "drive": "Drive",
+              "pct": "Free in percent",
+              "free": "Free",
+              "total": "Total"
             },
             "indexByName": {
               "device": 0,
@@ -614,7 +614,7 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "noValue": "Keine Daten im gewählten Zeitraum",
+          "noValue": "No data in the selected period",
           "custom": {
             "align": "auto"
           }
@@ -628,11 +628,11 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Zeit"
+                "value": "Time"
               },
               {
                 "id": "unit",
-                "value": "time: DD.MM.YYYY HH:mm:ss"
+                "value": "time: YYYY-MM-DD HH:mm:ss"
               }
             ]
           },
@@ -656,7 +656,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Gerät"
+                "value": "Device"
               }
             ]
           },
@@ -668,7 +668,22 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "DNS-Name"
+                "value": "DNS name"
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "^(unresolved|nicht auflösbar)$",
+                      "result": {
+                        "text": "not resolvable",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
               }
             ]
           },
@@ -680,7 +695,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Meldung"
+                "value": "Message"
               }
             ]
           },
@@ -704,7 +719,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Sensortyp"
+                "value": "Sensor type"
               }
             ]
           },
@@ -716,7 +731,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Fehler"
+                "value": "Errors"
               },
               {
                 "id": "thresholds",
@@ -750,7 +765,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Dauer"
+                "value": "Duration"
               },
               {
                 "id": "unit",
@@ -766,7 +781,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Objekte gelesen"
+                "value": "Objects read"
               }
             ]
           },
@@ -778,21 +793,21 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Letzter Fehler"
+                "value": "Last error"
               }
             ]
           },
           {
             "matcher": {
               "id": "byName",
-              "options": "Gerät"
+              "options": "Device"
             },
             "properties": [
               {
                 "id": "links",
                 "value": [
                   {
-                    "title": "Kanalverlauf öffnen",
+                    "title": "Open channel history",
                     "url": "/d/prtg-kanalverlauf?var-device=${__value.text}&${__url_time_range}"
                   }
                 ]
@@ -802,7 +817,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Frei in Prozent"
+              "options": "Free in percent"
             },
             "properties": [
               {
@@ -851,7 +866,7 @@
           {
             "matcher": {
               "id": "byRegexp",
-              "options": "^(Frei|Gesamt)$"
+              "options": "^(Free|Total)$"
             },
             "properties": [
               {
@@ -871,7 +886,7 @@
         "cellHeight": "md",
         "sortBy": [
           {
-            "displayName": "Frei in Prozent",
+            "displayName": "Free in percent",
             "desc": false
           }
         ]
@@ -880,7 +895,7 @@
     {
       "id": 8,
       "type": "text",
-      "title": "Hinweis zur Anzeige",
+      "title": "Note on the display",
       "gridPos": {
         "x": 4,
         "y": 33,
@@ -889,13 +904,13 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "**Datenstand:** Alter des letzten Abrufs der PRTG-Daten, gelb nach 3, rot nach 10 Abrufintervallen. Die Ansicht aktualisiert sich alle 5 Minuten. Zeigt ein Feld einen Fehler oder bleibt es leer, ist die Datenbank gerade nicht erreichbar oder der Collector liefert nichts; die Felder füllen sich nach der Wiederkehr von selbst.\n\n**Auswahl:** Die Felder Core, Gruppe, Gerät, Sensor und Tag wirken zusammen als „und“. Mehrere Werte innerhalb eines Feldes gelten als „oder“. „All“ filtert nicht. Die Felder Tag, Tag 2 und Tag 3 gelten ebenfalls als „und“: ein Objekt muss zu jedem Feld mit Auswahl passen (Tag `web`, Tag 2 `db`: nur Objekte mit beiden Tags)."
+        "content": "**Data as of:** age of the last poll of the PRTG data, yellow after 3, red after 10 polling intervals. The view refreshes every 5 minutes. If a field shows an error or stays empty, the database is currently unreachable or the collector delivers nothing; the fields fill again on their own once it recovers.\n\n**Selection:** The fields Core, Group, Device, Sensor and Tag work together as “and”. Several values within one field count as “or”. “All” does not filter. The fields Tag, Tag 2 and Tag 3 also count as “and”: an object must match every field that has a selection (Tag `web`, Tag 2 `db`: only objects with both tags)."
       }
     },
     {
       "id": 9,
       "type": "stat",
-      "title": "Datenstand (Alter des letzten Abrufs)",
+      "title": "Data as of (age of the last poll)",
       "datasource": {
         "type": "influxdb",
         "uid": "prtg-influx"
@@ -919,7 +934,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "dtdurations",
-          "noValue": "kein Abruf",
+          "noValue": "no poll",
           "color": {
             "mode": "thresholds"
           },

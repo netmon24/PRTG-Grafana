@@ -115,7 +115,8 @@ def test_script_builds_all_dashboards_when_run_directly(tmp_path):
     subprocess.run(
         [sys.executable, "-I", str(root / "scripts/build_dashboards.py"), str(tmp_path)], check=True
     )
-    assert len(list(tmp_path.glob("*.json"))) >= 13
+    assert len(list(tmp_path.glob("de/*.json"))) >= 13
+    assert len(list(tmp_path.glob("en/*.json"))) >= 13
 
 
 def test_every_data_freshness_tile_turns_yellow_after_3_and_red_after_10_intervals(tmp_path):
@@ -168,8 +169,12 @@ def test_collector_table_never_pivots_text_together_with_numbers(tmp_path):
     queries = [t["query"] for t in panel["targets"]]
     for q in queries:
         if "pivot(" in q:
-            assert 'r._field != "last_error"' in q
-    assert any('r._field == "last_error"' in q and "pivot(" not in q for q in queries)
+            # entweder ohne den Text, oder nur Textfelder (last_error und error_code gehören zusammen)
+            assert 'r._field != "last_error"' in q or (
+                'r._field == "last_error" or r._field == "error_code"' in q
+            )
+    # der Text kommt aus einer eigenen Abfrage (collector_errors), mit Fehlercode, ohne Zahlenfelder
+    assert any('r._field == "last_error"' in q and "union(" in q for q in queries)
     assert any(t["id"] == "joinByField" for t in panel["transformations"])
 
 
@@ -264,12 +269,26 @@ def test_variable_queries_use_the_tag_index_not_a_raw_data_scan(tmp_path):
 
 
 def test_committed_dashboard_files_match_the_generator(tmp_path):
-    """Die JSON-Dateien in grafana/dashboards müssen aus scripts/build_dashboards.py stammen."""
+    """Die JSON-Dateien in grafana/dashboards/de und /en müssen aus scripts/build_dashboards.py stammen."""
     committed = Path(__file__).resolve().parents[2] / "grafana" / "dashboards"
-    for path in build_dashboards.build_all(tmp_path):
-        assert (committed / path.name).read_text(encoding="utf-8") == path.read_text(
+    for path in build_dashboards.build_languages(tmp_path):
+        language = path.parent.name
+        assert (committed / language / path.name).read_text(encoding="utf-8") == path.read_text(
             encoding="utf-8"
-        ), f"{path.name}: python3 -I scripts/build_dashboards.py ausführen"
+        ), f"{language}/{path.name}: python3 -I scripts/build_dashboards.py ausführen"
+
+
+def test_build_languages_writes_both_language_folders(tmp_path):
+    paths = build_dashboards.build_languages(tmp_path)
+    assert {p.parent.name for p in paths} == {"de", "en"}
+    assert sorted(p.name for p in (tmp_path / "de").glob("*.json")) == sorted(
+        p.name for p in (tmp_path / "en").glob("*.json")
+    )
+
+
+def test_no_json_file_is_left_outside_the_language_folders():
+    committed = Path(__file__).resolve().parents[2] / "grafana" / "dashboards"
+    assert not list(committed.glob("*.json"))
 
 
 def test_tables_list_worst_status_first_not_by_status_number(tmp_path):
@@ -493,3 +512,30 @@ def test_status_cells_in_tables_are_flat_colours_never_a_gradient(tmp_path):
                     cell = prop["value"] if prop["id"] == "custom.cellOptions" else {}
                     if cell.get("type") == "color-background":
                         assert cell.get("mode") == "basic", (name, p["title"])
+
+
+def test_every_table_with_a_dns_column_maps_the_unresolved_value(tmp_path):
+    """„unresolved“ (neu) und „nicht auflösbar“ (alt) zeigen in jeder DNS-Spalte denselben Text."""
+    checked = 0
+    for name, dash in _built(tmp_path).items():
+        for p in dash["panels"]:
+            if p["type"] != "table" or not any(
+                '"dns_name"' in t.get("query", "") for t in p.get("targets", [])
+            ):
+                continue
+            columns = {"dns_name"}
+            for step in p.get("transformations", []):
+                renamed = step.get("options", {}).get("renameByName", {}).get("dns_name")
+                if renamed:
+                    columns.add(renamed)
+            mapped = {
+                o["matcher"]["options"]
+                for o in p["fieldConfig"]["overrides"]
+                if any(
+                    prop["id"] == "mappings" and "unresolved" in str(prop["value"])
+                    for prop in o["properties"]
+                )
+            }
+            assert columns <= mapped, (name, p["title"], columns - mapped)
+            checked += 1
+    assert checked >= 4

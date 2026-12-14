@@ -211,3 +211,81 @@ def test_collector_skips_a_core_with_invalid_stored_url_instead_of_stopping(tmp_
     s._db.execute("UPDATE core SET url='ftp://nein' WHERE id='core-zwei'")
     s._db.commit()
     assert [c.id for c in s.to_app_config().customers[0].cores] == ["core-hq"]
+
+
+def test_new_customer_defaults_to_german(tmp_path):
+    s = _store(tmp_path)
+    assert s.customer_language("musterfirma") == "de"
+    s.add_customer("english-co", "English Co", language="en")
+    assert s.customer_language("english-co") == "en"
+
+
+def test_set_customer_language_bumps_version(tmp_path):
+    s = _store(tmp_path)
+    before = s.version()
+    s.set_customer_language("musterfirma", "en")
+    assert s.customer_language("musterfirma") == "en"
+    assert s.version() == before + 1
+
+
+def test_rejects_unknown_language(tmp_path):
+    s = _store(tmp_path)
+    with pytest.raises(ConfigError):
+        s.set_customer_language("musterfirma", "fr")
+    with pytest.raises(ConfigError):
+        s.add_customer("x", "X", language="fr")
+    with pytest.raises(ConfigError):
+        s.set_customer_language("gibt-es-nicht", "en")
+
+
+def test_migration_adds_columns_to_an_old_database(tmp_path):
+    import sqlite3
+
+    old = sqlite3.connect(tmp_path / "portal.db")
+    old.executescript(
+        "CREATE TABLE customer(id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP);"
+        "CREATE TABLE admin(username TEXT PRIMARY KEY, password_hash TEXT NOT NULL);"
+        "INSERT INTO customer(id, name) VALUES('alt', 'Alt GmbH');"
+        "INSERT INTO admin(username, password_hash) VALUES('admin', 'x');"
+    )
+    old.commit()
+    old.close()
+    s = ConfigStore(tmp_path / "portal.db", SECRET)
+    assert s.customer_language("alt") == "de"
+    assert s.admin_language("admin") is None
+    # zweiter Start ändert nichts und scheitert nicht
+    ConfigStore(tmp_path / "portal.db", SECRET)
+
+
+def test_readonly_store_reads_an_old_database_without_language_column(tmp_path):
+    import sqlite3
+
+    s = _store(tmp_path)
+    s.add_core("musterfirma", _core())
+    del s
+    db = sqlite3.connect(tmp_path / "portal.db")
+    db.execute("ALTER TABLE customer DROP COLUMN language")
+    db.commit()
+    db.close()
+    ro = ConfigStore(tmp_path / "portal.db", SECRET, readonly=True)
+    assert ro.to_app_config().customers[0].language == "de"
+
+
+def test_admin_language_roundtrip(tmp_path):
+    s = _store(tmp_path)
+    s.set_admin_hash("admin", "hash")
+    assert s.admin_language("admin") is None
+    s.set_admin_language("admin", "en")
+    assert s.admin_language("admin") == "en"
+    s.set_admin_language("admin", None)
+    assert s.admin_language("admin") is None
+    assert s.admin_language("gibt-es-nicht") is None
+    with pytest.raises(ConfigError):
+        s.set_admin_language("admin", "fr")
+
+
+def test_customer_config_language_from_store(tmp_path):
+    s = _store(tmp_path)
+    s.add_core("musterfirma", _core())
+    s.set_customer_language("musterfirma", "en")
+    assert s.to_app_config().customers[0].language == "en"

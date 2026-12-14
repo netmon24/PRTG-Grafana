@@ -737,6 +737,29 @@
           {
             "matcher": {
               "id": "byName",
+              "options": "DNS-Name"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "^(unresolved|nicht auflösbar)$",
+                      "result": {
+                        "text": "nicht auflösbar",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
               "options": "_time"
             },
             "properties": [
@@ -783,6 +806,21 @@
               {
                 "id": "displayName",
                 "value": "DNS-Name"
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "^(unresolved|nicht auflösbar)$",
+                      "result": {
+                        "text": "nicht auflösbar",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
               }
             ]
           },
@@ -1035,6 +1073,21 @@
               {
                 "id": "displayName",
                 "value": "DNS-Name"
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "^(unresolved|nicht auflösbar)$",
+                      "result": {
+                        "text": "nicht auflösbar",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
               }
             ]
           },
